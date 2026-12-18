@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QWidget>
+
+class QTreeView;
+class QFileSystemModel;
+class QTabWidget;
+class QLabel;
+class QPushButton;
+
+class WorkspaceEditor : public QWidget {
+    Q_OBJECT
+public:
+    explicit WorkspaceEditor(QWidget* parent = nullptr);
+    QString workspacePath() const { return m_workspace; }
+
+signals:
+    void focusModeChanged(bool enabled);
+
+private:
+    void chooseFolder();
+    void createFile();
+    void setWorkspace(const QString& path);
+    void openFile(const QString& path);
+    void saveCurrent();
+    void saveAll();
+    void toggleFocusMode();
+
+    QString m_workspace;
+    QFileSystemModel* m_model = nullptr;
+    QTreeView* m_tree = nullptr;
+    QTabWidget* m_tabs = nullptr;
+    QLabel* m_workspaceLabel = nullptr;
+    QPushButton* m_focusButton = nullptr;
+    bool m_focusMode = false;
+};

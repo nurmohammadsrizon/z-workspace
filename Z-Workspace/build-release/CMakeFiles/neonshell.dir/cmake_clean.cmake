@@ -1,0 +1,40 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/neonshell_autogen.dir/AutogenUsed.txt"
+  "CMakeFiles/neonshell_autogen.dir/ParseCache.txt"
+  "neonshell_autogen"
+  "CMakeFiles/neonshell.dir/BrowserPanel.cpp.o"
+  "CMakeFiles/neonshell.dir/BrowserPanel.cpp.o.d"
+  "CMakeFiles/neonshell.dir/CodeEditor.cpp.o"
+  "CMakeFiles/neonshell.dir/CodeEditor.cpp.o.d"
+  "CMakeFiles/neonshell.dir/CodeIntel.cpp.o"
+  "CMakeFiles/neonshell.dir/CodeIntel.cpp.o.d"
+  "CMakeFiles/neonshell.dir/FileReaderDialog.cpp.o"
+  "CMakeFiles/neonshell.dir/FileReaderDialog.cpp.o.d"
+  "CMakeFiles/neonshell.dir/Fx.cpp.o"
+  "CMakeFiles/neonshell.dir/Fx.cpp.o.d"
+  "CMakeFiles/neonshell.dir/MainWindow.cpp.o"
+  "CMakeFiles/neonshell.dir/MainWindow.cpp.o.d"
+  "CMakeFiles/neonshell.dir/Monitors.cpp.o"
+  "CMakeFiles/neonshell.dir/Monitors.cpp.o.d"
+  "CMakeFiles/neonshell.dir/OperationsPanel.cpp.o"
+  "CMakeFiles/neonshell.dir/OperationsPanel.cpp.o.d"
+  "CMakeFiles/neonshell.dir/TerminalWidget.cpp.o"
+  "CMakeFiles/neonshell.dir/TerminalWidget.cpp.o.d"
+  "CMakeFiles/neonshell.dir/Widgets.cpp.o"
+  "CMakeFiles/neonshell.dir/Widgets.cpp.o.d"
+  "CMakeFiles/neonshell.dir/WorkspaceEditor.cpp.o"
+  "CMakeFiles/neonshell.dir/WorkspaceEditor.cpp.o.d"
+  "CMakeFiles/neonshell.dir/main.cpp.o"
+  "CMakeFiles/neonshell.dir/main.cpp.o.d"
+  "CMakeFiles/neonshell.dir/neonshell_autogen/mocs_compilation.cpp.o"
+  "CMakeFiles/neonshell.dir/neonshell_autogen/mocs_compilation.cpp.o.d"
+  "neonshell"
+  "neonshell.pdb"
+  "neonshell_autogen/mocs_compilation.cpp"
+  "neonshell_autogen/timestamp"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang CXX)
+  include(CMakeFiles/neonshell.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

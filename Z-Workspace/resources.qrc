@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/icons">
+    <file alias="zworkspace.png">assets/zworkspace.png</file>
+  </qresource>
+</RCC>

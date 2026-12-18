@@ -1,0 +1,11 @@
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/neonshell.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/package.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/package_source.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/edit_cache.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/rebuild_cache.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/list_install_components.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/install.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/install/local.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/install/strip.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/neonshell_autogen_timestamp_deps.dir
+/home/aizen/Desktop/NeonShell/build/CMakeFiles/neonshell_autogen.dir

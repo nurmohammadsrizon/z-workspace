@@ -1,0 +1,10 @@
+Architecture: amd64
+Depends: libc6 (>= 2.38), libgcc-s1 (>= 3.0), libqt6core6t64 (>= 6.4.0), libqt6gui6t64 (>= 6.4.0), libqt6network6t64 (>= 6.1.2), libqt6widgets6t64 (>= 6.3.0), libstdc++6 (>= 5)
+Description: Z Workspace desktop application
+Maintainer: Z Workspace Maintainers
+Package: z-workspace
+Priority: optional
+Section: utils
+Version: 2.079
+Installed-Size: 1157
+

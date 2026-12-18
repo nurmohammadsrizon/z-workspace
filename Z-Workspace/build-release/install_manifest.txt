@@ -1,0 +1,2 @@
+/usr/bin/neonshell
+/usr/share/applications/neonshell.desktop
