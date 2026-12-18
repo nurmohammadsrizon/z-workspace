@@ -1,0 +1,4 @@
+# Run command: /usr/bin/cmake --build . --target "preinstall"
+# Directory: /home/aizen/Desktop/NeonShell/build-release
+# Output:
+No such file or directory

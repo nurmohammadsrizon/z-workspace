@@ -1,0 +1,43 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/zworkspace_autogen.dir/AutogenUsed.txt"
+  "CMakeFiles/zworkspace_autogen.dir/ParseCache.txt"
+  "zworkspace_autogen"
+  "CMakeFiles/zworkspace.dir/BrowserPanel.cpp.o"
+  "CMakeFiles/zworkspace.dir/BrowserPanel.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/CodeEditor.cpp.o"
+  "CMakeFiles/zworkspace.dir/CodeEditor.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/CodeIntel.cpp.o"
+  "CMakeFiles/zworkspace.dir/CodeIntel.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/FileReaderDialog.cpp.o"
+  "CMakeFiles/zworkspace.dir/FileReaderDialog.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/Fx.cpp.o"
+  "CMakeFiles/zworkspace.dir/Fx.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/MainWindow.cpp.o"
+  "CMakeFiles/zworkspace.dir/MainWindow.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/Monitors.cpp.o"
+  "CMakeFiles/zworkspace.dir/Monitors.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/OperationsPanel.cpp.o"
+  "CMakeFiles/zworkspace.dir/OperationsPanel.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/TerminalWidget.cpp.o"
+  "CMakeFiles/zworkspace.dir/TerminalWidget.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/Widgets.cpp.o"
+  "CMakeFiles/zworkspace.dir/Widgets.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/WorkspaceEditor.cpp.o"
+  "CMakeFiles/zworkspace.dir/WorkspaceEditor.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/main.cpp.o"
+  "CMakeFiles/zworkspace.dir/main.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/zworkspace_autogen/EWIEGA46WW/qrc_resources.cpp.o"
+  "CMakeFiles/zworkspace.dir/zworkspace_autogen/EWIEGA46WW/qrc_resources.cpp.o.d"
+  "CMakeFiles/zworkspace.dir/zworkspace_autogen/mocs_compilation.cpp.o"
+  "CMakeFiles/zworkspace.dir/zworkspace_autogen/mocs_compilation.cpp.o.d"
+  "zworkspace"
+  "zworkspace.pdb"
+  "zworkspace_autogen/EWIEGA46WW/qrc_resources.cpp"
+  "zworkspace_autogen/mocs_compilation.cpp"
+  "zworkspace_autogen/timestamp"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang CXX)
+  include(CMakeFiles/zworkspace.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

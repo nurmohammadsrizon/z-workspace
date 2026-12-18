@@ -1,177 +1,127 @@
 # Z Workspace
 
-Build, package, and install instructions for Z Workspace. Run commands from this folder, which contains `CMakeLists.txt` and `build-windows.ps1`.
+Z Workspace is a desktop development workspace with a code editor, terminal tabs, a system monitor, and utility panels. The C++ source and build scripts live in `Z-Workspace/`.
 
-## What builds are provided
+## Build from the repository root
 
-| Host platform | Shell used by the app | Installer/package output |
-| --- | --- | --- |
-| Linux | Bash | Debian `.deb` and `.tar.gz` |
-| Windows 10/11 x64 | PowerShell (`pwsh` first, then Windows PowerShell) | NSIS `.exe` installer |
-
-Build each installer on its target operating system. The Windows NSIS installer is not cross-compiled by the Linux build.
-
-## Requirements
+Open a terminal in the folder containing this README and `Z-Workspace`. All commands below use paths relative to that folder.
 
 ### Linux
 
-- CMake 3.16 or newer
-- C++17 compiler and standard build tools
-- Qt 6 development files with Core, Gui, Widgets, and Network (Qt 5 can compile the app, but Qt 6 is recommended for deployment)
-- `dpkg-dev` for building the Debian package
-- Bash
-
-On Debian or Ubuntu, install the common build dependencies with:
+Install the build dependencies on Debian or Ubuntu
 
 ```bash
 sudo apt update
 sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools dpkg-dev bash
 ```
 
-### Windows
-
-- Windows 10/11, 64-bit
-- Visual Studio 2022 with the **Desktop development with C++** workload and Windows SDK
-- CMake 3.16 or newer
-- Qt 6 MSVC 2022 64-bit with Core, Gui, Widgets, and Network; its `bin` directory must contain `windeployqt.exe`
-- NSIS 3 with `makensis.exe` available on `PATH`
-- PowerShell
-
-The `QtDir` argument is the Qt kit directory, not its `bin` directory. For example: `C:\Qt\6.8.3\msvc2022_64`.
-
-## Build and run on Linux
-
-Configure a Release build:
+Configure, compile, and run
 
 ```bash
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake -S Z-Workspace -B Z-Workspace/build-linux -DCMAKE_BUILD_TYPE=Release
+cmake --build Z-Workspace/build-linux --config Release --parallel 2
+./Z-Workspace/build-linux/zworkspace
 ```
 
-Compile it:
+CMake uses the Qt Widgets and Network development libraries. The build uses two parallel jobs to limit memory use. Increase the number if your machine has enough RAM.
+
+### Linux packages
+
+After building, create the Debian installer and tarball
 
 ```bash
-cmake --build build-release --config Release --parallel
+cpack --config Z-Workspace/build-linux/CPackConfig.cmake -G DEB
+cpack --config Z-Workspace/build-linux/CPackConfig.cmake -G TGZ
 ```
 
-Run the built app:
+The files appear in `Z-Workspace/dist/`. For version 2.079, install the Debian package with
 
 ```bash
-./build-release/zworkspace
+sudo apt install ./Z-Workspace/dist/z-workspace-2.079-Linux.deb
 ```
 
-`cmake -S` reads the project and creates build files. `cmake --build` compiles the app; `--config Release` selects the optimized configuration where the generator uses configurations. `--parallel` lets CMake choose parallel compilation.
-
-### Install the Linux build directly
-
-To install just for your user:
-
-```bash
-cmake --install build-release --prefix "$HOME/.local"
-```
-
-Run it with:
-
-```bash
-"$HOME/.local/bin/zworkspace"
-```
-
-To install system-wide instead, use:
-
-```bash
-sudo cmake --install build-release --prefix /usr/local
-```
-
-The install rules also install the desktop launcher and app icons on Linux.
-
-## Create Linux installation files
-
-CPack uses the install rules in `CMakeLists.txt` to stage the app and produce packages. Create the Debian package:
-
-```bash
-cpack --config build-release/CPackConfig.cmake -G DEB
-```
-
-Create the compressed tarball:
-
-```bash
-cpack --config build-release/CPackConfig.cmake -G TGZ
-```
-
-Run these as separate commands. Both outputs go into `dist/`; filenames include the package version from `CMakeLists.txt` (currently `2.079`). The Debian package records shared-library dependencies for the package manager.
-
-Install or upgrade the Debian package:
-
-```bash
-sudo apt install ./dist/z-workspace-2.079-Linux.deb
-```
-
-Remove it later with:
+Remove the installed package with
 
 ```bash
 sudo apt remove z-workspace
 ```
 
-The tarball is an archive of the install tree. Extract and run it without installing system-wide:
+To run from the tarball without a system installation
 
 ```bash
 mkdir -p "$HOME/.local/opt/z-workspace"
-tar -xzf dist/z-workspace-2.079-Linux.tar.gz -C "$HOME/.local/opt/z-workspace"
+tar -xzf Z-Workspace/dist/z-workspace-2.079-Linux.tar.gz -C "$HOME/.local/opt/z-workspace"
 "$HOME/.local/opt/z-workspace/z-workspace-2.079-Linux/bin/zworkspace"
 ```
 
-If the project version changes, substitute the new versioned filenames. The tarball still needs compatible Qt runtime libraries installed on the machine.
+The tarball requires compatible Qt runtime libraries on the host. Substitute the version in `CMakeLists.txt` if it changes.
 
-## Build and package on Windows
+For a direct per-user install from the build tree
 
-The included PowerShell script configures a Visual Studio 2022 x64 Release build, compiles it, and creates the NSIS installer in `dist/`:
-
-```powershell
-.\build-windows.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
+```bash
+cmake --install Z-Workspace/build-linux --prefix "$HOME/.local"
+"$HOME/.local/bin/zworkspace"
 ```
 
-Use `.\build-windows.ps1` (with no leading slash) from PowerShell. Replace the example Qt version/path with the Qt MSVC kit installed on your machine. If script execution is blocked by the current PowerShell policy, run it for this process only:
+## Windows build and installer
+
+Use Windows 10 or 11 x64 with the following installed
+
+- Visual Studio 2022 with **Desktop development with C++** and the Windows SDK
+- CMake 3.16 or newer, with `cmake` and `cpack` on `PATH`
+- CMake 3.16 or newer, or the version required by your Qt kit
+- Qt 6 MSVC 2022 64-bit, including Widgets, Network, and `bin\windeployqt.exe`
+- NSIS 3, with `makensis.exe` on `PATH`
+- PowerShell
+
+From PowerShell in the repository root, run the provided script. Replace the example Qt path with your installed MSVC kit directory.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
+.\Z-Workspace\build-windows.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
 ```
 
-The script checks that `windeployqt.exe` exists in `QtDir\bin` and that `makensis.exe` is on `PATH`. It then runs the equivalent CMake and CPack steps. List the generated installer with:
+The script configures a Visual Studio x64 build, compiles Release, and creates the NSIS installer in `Z-Workspace\dist\`. List the installer with
 
 ```powershell
-Get-ChildItem .\dist\*.exe
+Get-ChildItem .\Z-Workspace\dist\*.exe
 ```
 
-Run the generated `.exe` and follow the installer prompts. The app itself chooses PowerShell at runtime on Windows.
+Run the generated installer and follow its prompts. If PowerShell blocks script execution, the following applies the policy override to this invocation only.
 
-### Manual Windows build and installer commands
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Z-Workspace\build-windows.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
+```
 
-These are the steps performed by `build-windows.ps1`, shown separately:
+### Manual Windows commands
+
+To perform the same steps individually, open PowerShell in the repository root and set the Qt kit path
 
 ```powershell
 $QtDir = "C:\Qt\6.8.3\msvc2022_64"
 $env:PATH = "$QtDir\bin;$env:PATH"
-cmake -S . -B build-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$QtDir" -DCMAKE_BUILD_TYPE=Release
-cmake --build build-windows --config Release
-cpack --config build-windows\CPackConfig.cmake -C Release -G NSIS
+cmake -S Z-Workspace -B Z-Workspace\build-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$QtDir"
+cmake --build Z-Workspace\build-windows --config Release
+cpack --config Z-Workspace\build-windows\CPackConfig.cmake -C Release -G NSIS
 ```
 
-`-G "Visual Studio 17 2022" -A x64` selects the Visual Studio 2022 64-bit toolchain. `CMAKE_PREFIX_PATH` tells CMake where the Qt kit is. CPack runs the install rules and NSIS to make the installer. The installer is written to `dist/`.
-
-To run the Windows build without installing it:
+To run the compiled program from the build tree in this PowerShell session
 
 ```powershell
-.\build-windows\Release\zworkspace.exe
+.\Z-Workspace\build-windows\Release\zworkspace.exe
 ```
 
-## Rebuild after changing source
-
-Re-run the configure command for the relevant platform, then `cmake --build`. CMake updates existing build files when configuration changes. Re-run the matching CPack command to refresh installation files. The app and package version is set on the `project(...)` line in `CMakeLists.txt`.
+Build the Windows installer on Windows. The Linux commands produce Linux packages.
 
 ## Troubleshooting
 
-- **CMake cannot find Qt:** install the Qt development kit and pass its root using `-DCMAKE_PREFIX_PATH=...` (Windows), or install `qt6-base-dev` (Debian/Ubuntu).
-- **Debian package creation cannot find `dpkg-shlibdeps`:** install `dpkg-dev` and rerun the DEB CPack command.
-- **Windows script says `windeployqt.exe` is missing:** pass the Qt MSVC kit root as `-QtDir`, such as `C:\Qt\6.8.3\msvc2022_64`, and confirm that `bin\windeployqt.exe` exists there.
-- **Windows script says NSIS is missing:** install NSIS 3 and add the directory containing `makensis.exe` to `PATH`, then reopen PowerShell.
-- **A package filename is different:** check the CMake project version and list files in `dist/`; CPack includes version and platform in its generated names.
-- **The Linux tarball does not start on another machine:** install compatible Qt runtime libraries, or use the Debian package on Debian/Ubuntu so its dependencies are installed automatically.
+- If CMake cannot find `CMakeLists.txt`, run the commands from the repository root and check that `Z-Workspace/CMakeLists.txt` exists.
+- If CMake reports that a cache was created in another directory, use a fresh build directory. The copied `build` and `build-release` directories can contain paths from the original machine. The Windows script uses `Z-Workspace\build-windows`, so rename that folder first if it contains a stale cache.
+- If Qt is missing, install the Qt development kit. On Windows, pass the MSVC kit root to `-QtDir`, with `bin\windeployqt.exe` underneath it.
+- If DEB packaging cannot find `dpkg-shlibdeps`, install `dpkg-dev`.
+- If the Windows script cannot find NSIS, add the folder containing `makensis.exe` to `PATH` and reopen PowerShell.
+- Package names include the project version. Check `Z-Workspace/dist/` for the generated filename.
+
+## Rebuild
+
+Run the build command again after editing source files, then rerun the relevant CPack command to refresh the installer. The package version comes from `project(...)` in `Z-Workspace/CMakeLists.txt`.
+

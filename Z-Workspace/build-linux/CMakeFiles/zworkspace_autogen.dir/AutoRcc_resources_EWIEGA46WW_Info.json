@@ -1,0 +1,20 @@
+{
+	"BUILD_DIR" : "/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux/zworkspace_autogen",
+	"CMAKE_BINARY_DIR" : "/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux",
+	"CMAKE_CURRENT_BINARY_DIR" : "/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux",
+	"CMAKE_CURRENT_SOURCE_DIR" : "/home/aizen/Desktop/NeonShell/Z-Workspace",
+	"CMAKE_SOURCE_DIR" : "/home/aizen/Desktop/NeonShell/Z-Workspace",
+	"GENERATOR" : "Unix Makefiles",
+	"INCLUDE_DIR" : "/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux/zworkspace_autogen/include",
+	"INPUTS" : [ "/home/aizen/Desktop/NeonShell/Z-Workspace/assets/zworkspace.png" ],
+	"LOCK_FILE" : "/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux/CMakeFiles/zworkspace_autogen.dir/AutoRcc_resources_EWIEGA46WW_Lock.lock",
+	"MULTI_CONFIG" : false,
+	"OPTIONS" : [ "-name", "resources" ],
+	"OUTPUT_CHECKSUM" : "EWIEGA46WW",
+	"OUTPUT_NAME" : "qrc_resources.cpp",
+	"RCC_EXECUTABLE" : "/usr/lib/qt6/libexec/rcc",
+	"RCC_LIST_OPTIONS" : [ "--list" ],
+	"SETTINGS_FILE" : "/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux/CMakeFiles/zworkspace_autogen.dir/AutoRcc_resources_EWIEGA46WW_Used.txt",
+	"SOURCE" : "/home/aizen/Desktop/NeonShell/Z-Workspace/resources.qrc",
+	"VERBOSITY" : 0
+}

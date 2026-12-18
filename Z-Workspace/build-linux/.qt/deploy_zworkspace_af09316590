@@ -1,0 +1,3 @@
+
+include(/home/aizen/Desktop/NeonShell/Z-Workspace/build-linux/.qt/QtDeploySupport.cmake)
+_qt_internal_show_skip_runtime_deploy_message("shared Qt libs")

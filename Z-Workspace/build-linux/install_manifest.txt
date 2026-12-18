@@ -1,0 +1,4 @@
+/home/aizen/Desktop/NeonShell/Z-Workspace/dist/_CPack_Packages/Linux/TGZ/z-workspace-2.079-Linux/bin/zworkspace
+/home/aizen/Desktop/NeonShell/Z-Workspace/dist/_CPack_Packages/Linux/TGZ/z-workspace-2.079-Linux/share/applications/zworkspace.desktop
+/home/aizen/Desktop/NeonShell/Z-Workspace/dist/_CPack_Packages/Linux/TGZ/z-workspace-2.079-Linux/share/icons/hicolor/scalable/apps/zworkspace.svg
+/home/aizen/Desktop/NeonShell/Z-Workspace/dist/_CPack_Packages/Linux/TGZ/z-workspace-2.079-Linux/share/icons/hicolor/512x512/apps/zworkspace.png
