@@ -788,7 +788,10 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
                     };
                     if (root.isObject()) {
                         const QJsonObject exports = root.toObject();
-                        const bool hasSubpathMap = std::any_of(exports.begin(), exports.end(), [](auto it) { return it.key().startsWith('.'); });
+                        bool hasSubpathMap = false;
+                        for (auto it = exports.constBegin(); it != exports.constEnd(); ++it) {
+                            if (it.key().startsWith('.')) { hasSubpathMap = true; break; }
+                        }
                         if (hasSubpathMap) return choose(exports.value(key), 0);
                     }
                     return key == "." ? choose(root, 0) : QString();

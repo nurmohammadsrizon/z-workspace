@@ -21,6 +21,7 @@
 #include <QStandardItemModel>
 #include <QSettings>
 #include <QTabWidget>
+#include <QTextBlock>
 #include <QTextDocument>
 #include <QTreeView>
 #include <QVBoxLayout>
