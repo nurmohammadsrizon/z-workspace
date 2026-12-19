@@ -167,6 +167,7 @@ TerminalWidget::~TerminalWidget()
             m_shellProcess->waitForFinished(1000);
         }
     }
+    closeUvicornWorkerHandle();
 #else
     if (m_notifier) m_notifier->setEnabled(false);
     if (m_pid > 0) {
@@ -240,6 +241,11 @@ void TerminalWidget::startShell()
             [this](int code, QProcess::ExitStatus) {
                 m_pid = -1;
                 m_waitingForPrompt = false;
+#ifdef Q_OS_WIN
+                ++m_uvicornWorkerGeneration;
+                closeUvicornWorkerHandle();
+                m_uvicornOutputLine.clear();
+#endif
                 flushOutput();
                 processFinished(code);
             });
@@ -411,7 +417,9 @@ void TerminalWidget::readOutput()
 {
 #ifdef Q_OS_WIN
     if (!m_shellProcess) return;
-    m_pending += m_shellProcess->readAllStandardOutput();
+    const QByteArray chunk = m_shellProcess->readAllStandardOutput();
+    inspectUvicornReloadOutput(chunk);
+    m_pending += chunk;
     if (!m_flushTimer->isActive()) m_flushTimer->start();
 #else
     char buffer[16384];
@@ -433,6 +441,69 @@ void TerminalWidget::readOutput()
     if (!m_flushTimer->isActive()) m_flushTimer->start();
 #endif
 }
+
+#ifdef Q_OS_WIN
+void TerminalWidget::closeUvicornWorkerHandle()
+{
+    if (!m_uvicornWorkerHandle) return;
+    CloseHandle(reinterpret_cast<HANDLE>(m_uvicornWorkerHandle));
+    m_uvicornWorkerHandle = 0;
+}
+
+void TerminalWidget::inspectUvicornReloadOutput(const QByteArray &bytes)
+{
+    if (bytes.isEmpty()) return;
+    m_uvicornOutputLine += bytes;
+
+    static const QRegularExpression ansi(QStringLiteral("\x1b\\[[0-?]*[ -/]*[@-~]"));
+    static const QRegularExpression workerLine(
+        QStringLiteral("Started server process\\s+\\[(\\d+)\\]"),
+        QRegularExpression::CaseInsensitiveOption);
+
+    int newline = -1;
+    while ((newline = m_uvicornOutputLine.indexOf('\n')) >= 0) {
+        const QString line = QString::fromUtf8(m_uvicornOutputLine.left(newline)).remove(ansi);
+        m_uvicornOutputLine.remove(0, newline + 1);
+
+        const QRegularExpressionMatch workerMatch = workerLine.match(line);
+        if (workerMatch.hasMatch()) {
+            ++m_uvicornWorkerGeneration;
+            closeUvicornWorkerHandle();
+            bool ok = false;
+            const DWORD pid = DWORD(workerMatch.captured(1).toULongLong(&ok));
+            if (ok && pid != GetCurrentProcessId()) {
+                const HANDLE worker = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+                m_uvicornWorkerHandle = reinterpret_cast<quintptr>(worker);
+            }
+            continue;
+        }
+
+        if (!line.contains(QStringLiteral("Reloading..."), Qt::CaseInsensitive) ||
+            !m_uvicornWorkerHandle) {
+            continue;
+        }
+
+        // Uvicorn's Windows reloader signals its worker through console events.
+        // This shell is pipe-backed, so Windows may leave that worker running.
+        // Give the normal signal a moment to work, then terminate only the
+        // worker PID Uvicorn logged so its reloader's join() can continue.
+        const quint64 generation = m_uvicornWorkerGeneration;
+        const quintptr workerHandle = m_uvicornWorkerHandle;
+        QTimer::singleShot(1500, this, [this, generation, workerHandle] {
+            if (generation != m_uvicornWorkerGeneration ||
+                workerHandle != m_uvicornWorkerHandle) {
+                return;
+            }
+            const HANDLE worker = reinterpret_cast<HANDLE>(workerHandle);
+            if (WaitForSingleObject(worker, 0) == WAIT_TIMEOUT)
+                TerminateProcess(worker, ERROR_PROCESS_ABORTED);
+        });
+    }
+
+    if (m_uvicornOutputLine.size() > 64 * 1024)
+        m_uvicornOutputLine = m_uvicornOutputLine.right(8192);
+}
+#endif
 
 void TerminalWidget::flushOutput()
 {

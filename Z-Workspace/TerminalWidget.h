@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QHash>
 #include <QTextCharFormat>
 #include <QVector>
@@ -61,6 +62,10 @@ private:
     void updateWindowSize();
     bool shellRunning() const;
     bool sendRawKey(class QKeyEvent *key);  // while a program runs, keys go straight to it
+#ifdef Q_OS_WIN
+    void inspectUvicornReloadOutput(const QByteArray &bytes);
+    void closeUvicornWorkerHandle();
+#endif
 
     QTextCharFormat baseFormat() const;
     QTextCharFormat colorFormat(const QColor &color, bool bold = false) const;
@@ -68,6 +73,9 @@ private:
 #ifdef Q_OS_WIN
     QProcess* m_shellProcess = nullptr;
     int m_pid = -1;
+    QByteArray m_uvicornOutputLine;
+    quintptr m_uvicornWorkerHandle = 0;
+    quint64 m_uvicornWorkerGeneration = 0;
 #else
     int m_master = -1;        // Linux pseudo-terminal master
     int m_pid = -1;
