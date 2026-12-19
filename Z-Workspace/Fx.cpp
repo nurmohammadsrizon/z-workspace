@@ -1,15 +1,12 @@
 #include "Fx.h"
 #include "Theme.h"
 
-#include <QImage>
 #include <QLinearGradient>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QRadialGradient>
 #include <QRandomGenerator>
 #include <QRegion>
-#include <QSurfaceFormat>
 #include <algorithm>
 #include <cmath>
 
@@ -139,126 +136,4 @@ void MatrixRain::paintEvent(QPaintEvent*) {
     }
     p.setPen(QPen(withAlpha(th.primary, 210), 1.6));
     p.drawPath(path);
-}
-
-// ───────────────────────────── CrtOverlay ─────────────────────────────
-
-CrtOverlay::CrtOverlay(QWidget* parent) : QOpenGLWidget(parent) {
-    QSurfaceFormat glFormat = format();
-    glFormat.setAlphaBufferSize(8);
-    setFormat(glFormat);
-    // This layer is intentionally the topmost transparent overlay in MainWindow.
-    setAttribute(Qt::WA_AlwaysStackOnTop);
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-    setAttribute(Qt::WA_NoSystemBackground);
-    setUpdateBehavior(QOpenGLWidget::PartialUpdate);
-    connect(&m_timer, &QTimer::timeout, this, [this] { tick(); });
-    m_timer.start(50);
-    rebuild();
-}
-
-void CrtOverlay::setCrtEnabled(bool on) {
-    if (m_on == on) return;
-    m_on = on;
-    if (on) m_timer.start();
-    else m_timer.stop();
-    emit crtChanged(on);
-    update();
-}
-
-void CrtOverlay::triggerGlitch(int ms) {
-    m_fullDirty = true;
-    m_glitchLeft = ms;
-}
-
-void CrtOverlay::resizeEvent(QResizeEvent* event) {
-    QOpenGLWidget::resizeEvent(event);
-    rebuild();
-    m_fullDirty = true;
-}
-
-void CrtOverlay::rebuild() {
-    QImage scan(1, 3, QImage::Format_ARGB32_Premultiplied);
-    scan.fill(Qt::transparent);
-    scan.setPixelColor(0, 2, QColor(0, 0, 0, 70));
-    m_scan = QPixmap::fromImage(scan);
-
-    if (width() < 2 || height() < 2) return;
-    QImage vig(size(), QImage::Format_ARGB32_Premultiplied);
-    vig.fill(Qt::transparent);
-    QPainter p(&vig);
-    QRadialGradient g(QPointF(width() / 2.0, height() / 2.0), qMax(width(), height()) * 0.72);
-    g.setColorAt(0, QColor(0, 0, 0, 0));
-    g.setColorAt(0.62, QColor(0, 0, 0, 0));
-    g.setColorAt(1, QColor(0, 0, 0, 175));
-    p.fillRect(vig.rect(), g);
-    m_vig = QPixmap::fromImage(vig);
-}
-
-void CrtOverlay::tick() {
-    if (!m_on) return;
-    auto* r = QRandomGenerator::global();
-
-    m_sweep += 5.f;
-    if (m_sweep > height() + 160) m_sweep = -160;
-
-    if (m_glitchLeft > 0) {
-        m_glitchLeft -= 33;
-        const int n = 1 + r->bounded(3);
-        for (int i = 0; i < n; ++i)
-            m_bars.push_back({r->bounded(qMax(1, height())), 2 + r->bounded(26), r->bounded(qMax(1, width() / 2)),
-                              width() / 4 + r->bounded(qMax(1, width() / 2)), 3, r->bounded(2) == 0});
-    }
-    QRegion dirty;
-    for (const auto& b : m_bars) dirty += QRect(b.x, b.y, b.w, b.h + 2);  // bars that are about to vanish
-    for (auto& b : m_bars) --b.life;
-    m_bars.erase(std::remove_if(m_bars.begin(), m_bars.end(), [](const Bar& b) { return b.life <= 0; }), m_bars.end());
-
-    // Only repaint what changed (the rolling bar + glitch bars). A full-window repaint 30x a second
-    // made every widget underneath, including the terminal text, redraw constantly.
-    const bool full = m_fullDirty;
-    m_fullDirty = false;
-    if (full) { update(); }
-    else {
-        dirty += QRect(0, int(m_lastSweep) - 2, width(), 164);
-        dirty += QRect(0, int(m_sweep) - 2, width(), 164);
-        update(dirty);
-    }
-    m_lastSweep = m_sweep;
-}
-
-void CrtOverlay::paintEvent(QPaintEvent* event) {
-    QPainter p(this);
-    // Preserve alpha so the panels and editor beneath this overlay remain visible.
-    p.setCompositionMode(QPainter::CompositionMode_Source);
-    p.fillRect(event->rect(), Qt::transparent);
-    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    if (!m_on) return;
-    const Theme& th = Theme::I();
-
-    p.drawTiledPixmap(rect(), m_scan);
-
-    // Rolling light bar
-    QLinearGradient g(0, m_sweep, 0, m_sweep + 160);
-    g.setColorAt(0, withAlpha(th.primary, 0));
-    g.setColorAt(0.5, withAlpha(th.primary, 16));
-    g.setColorAt(1, withAlpha(th.primary, 0));
-    p.fillRect(QRectF(0, m_sweep, width(), 160), g);
-
-    if (!m_vig.isNull()) p.drawPixmap(0, 0, m_vig);
-
-    // Chromatic fringe on the edges
-    QLinearGradient l(0, 0, 60, 0);
-    l.setColorAt(0, withAlpha(th.secondary, 26));
-    l.setColorAt(1, withAlpha(th.secondary, 0));
-    p.fillRect(0, 0, 60, height(), l);
-    QLinearGradient rr(width() - 60, 0, width(), 0);
-    rr.setColorAt(0, withAlpha(th.primary, 0));
-    rr.setColorAt(1, withAlpha(th.primary, 26));
-    p.fillRect(width() - 60, 0, 60, height(), rr);
-
-    for (const Bar& b : m_bars) {
-        p.fillRect(b.x, b.y, b.w, b.h, withAlpha(b.alt ? th.secondary : th.primary, 70));
-        p.fillRect(b.x + 6, b.y + b.h / 2, b.w / 2, qMax(1, b.h / 4), QColor(255, 255, 255, 60));
-    }
 }

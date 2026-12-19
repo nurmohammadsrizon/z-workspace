@@ -77,7 +77,6 @@ class StatusStrip : public QWidget {
 public:
     explicit StatusStrip(QWidget* parent = nullptr);
     void setCwd(const QString& cwd) { m_cwd = cwd; update(); }
-    void setCrt(bool on) { m_crt = on; update(); }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -85,7 +84,6 @@ protected:
 
 private:
     QString m_cwd;
-    bool m_crt = true;
     QTimer m_timer;
     QSizeGrip* m_grip;
     qreal m_t = 0;

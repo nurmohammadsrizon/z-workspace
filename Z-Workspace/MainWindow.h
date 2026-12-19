@@ -10,7 +10,6 @@ class TerminalWidget;
 class RadarWidget;
 class SysMonitor;
 class MatrixRain;
-class CrtOverlay;
 class QLabel;
 class HudPanel;
 class QStackedWidget;
@@ -46,7 +45,6 @@ private:
     RadarWidget *m_radar = nullptr;
     SysMonitor *m_monitor = nullptr;
     MatrixRain *m_matrix = nullptr;
-    CrtOverlay *m_crt = nullptr;
     QLabel *m_clockLabel = nullptr;
     QWidget *m_navigation = nullptr;
     QStackedWidget *m_pages = nullptr;

@@ -1,6 +1,5 @@
 #pragma once
 #include <QOpenGLWidget>
-#include <QPixmap>
 #include <QTimer>
 #include <QVector>
 
@@ -35,36 +34,4 @@ private:
     float m_boost = 1.f;
     int m_interval = 66;
     QRect m_quiet;
-};
-
-// GPU-backed transparent post effect: scanlines, vignette, rolling bar and glitches.
-class CrtOverlay : public QOpenGLWidget {
-    Q_OBJECT
-public:
-    explicit CrtOverlay(QWidget* parent);
-    void setCrtEnabled(bool on);
-    bool crtEnabled() const { return m_on; }
-    void triggerGlitch(int ms = 600);
-    void setFrameInterval(int ms) { m_timer.setInterval(qMax(16, ms)); }
-
-signals:
-    void crtChanged(bool on);
-
-protected:
-    void paintEvent(QPaintEvent*) override;
-    void resizeEvent(QResizeEvent*) override;
-
-private:
-    struct Bar { int y, h, x, w, life; bool alt; };
-    void tick();
-    void rebuild();
-
-    QTimer m_timer;
-    QPixmap m_scan, m_vig;
-    QVector<Bar> m_bars;
-    float m_sweep = 0;
-    float m_lastSweep = 0;
-    bool m_fullDirty = true;
-    int m_glitchLeft = 0;
-    bool m_on = true;
 };

@@ -321,10 +321,7 @@ void StatusStrip::paintEvent(QPaintEvent*) {
     p.setPen(th.primary);
     p.drawText(QPointF(34, base), "LINK STABLE");
     p.setPen(withAlpha(th.primary, 150));
-    p.drawText(QPointF(130, base),
-               QString("ANIM:ON  CRT:%1  THEME:%2")
-                   .arg(m_crt ? "ON" : "OFF")
-                   .arg(th.name.toUpper()));
+    p.drawText(QPointF(130, base), QString("ANIM:ON  THEME:%1").arg(th.name.toUpper()));
 
     p.setPen(th.accent);
     const QString cwd = QString::fromUtf8("⌂ ") + m_cwd;

@@ -93,8 +93,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         m_navigation->setVisible(!focused);
         m_titleBar->setVisible(!focused);
         m_status->setVisible(!focused);
-        if (focused) m_crt->setFrameInterval(120);
-        else updateAnimationLoad();
+        updateAnimationLoad();
         updateQuietArea();
     });
     m_pages->addWidget(editorPanel);
@@ -177,11 +176,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     stack->addWidget(content);
     stack->setCurrentWidget(content);
-    m_crt = new CrtOverlay(m_root);
-    m_crt->setAttribute(Qt::WA_TransparentForMouseEvents);
-    m_crt->setGeometry(m_root->rect());
-    stack->addWidget(m_crt);
-    stack->setCurrentWidget(content);
     setCentralWidget(m_root);
     m_activePage = m_pages->currentWidget();
     m_toolButtons[0]->setChecked(true);
@@ -210,7 +204,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(&Theme::I(), &Theme::changed, this, [this] {
         m_titleBar->glitch(220);
         m_matrix->burst();
-        m_crt->triggerGlitch(250);
     });
     connect(qApp, &QApplication::focusChanged, this, [this] { updateAnimationLoad(); });
     setStyleSheet("QMainWindow { background:#050817; }");
@@ -313,7 +306,6 @@ void MainWindow::toggleTerminalFocus()
         m_lastWindowGeometry = geometry();
         m_wasMaximized = isMaximized();
         m_matrix->setIntensity(50);
-        m_crt->triggerGlitch(180);
         showFullScreen();
     } else {
         showNormal();
@@ -326,8 +318,7 @@ void MainWindow::toggleTerminalFocus()
 void MainWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
-    if (event->type() == QEvent::WindowStateChange && m_crt) {
-        m_crt->setGeometry(m_root->rect());
+    if (event->type() == QEvent::WindowStateChange) {
         updateAnimationLoad();
     }
 }
@@ -343,7 +334,6 @@ void MainWindow::updateAnimationLoad()
     QWidget *focus = QApplication::focusWidget();
     const bool typing = focus && m_activePage && m_activePage->isAncestorOf(focus);
     m_matrix->setFrameInterval(typing ? 100 : 66);
-    m_crt->setFrameInterval(typing ? 100 : 50);
     const bool systemPageActive = m_pages && m_pages->currentIndex() == 2 && !isMinimized();
     if (m_monitor) {
         m_monitor->setFrameInterval(typing ? 100 : 66);
