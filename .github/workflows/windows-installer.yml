@@ -46,6 +46,17 @@ jobs:
         working-directory: Z-Workspace
         run: .\build-windows.ps1 -QtDir "$env:QT_ROOT_DIR"
 
+      - name: Upload Windows packaging diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: z-code-windows-packaging-diagnostics
+          path: |
+            Z-Workspace/dist/_CPack_Packages/win64/NSIS/NSISOutput.log
+            Z-Workspace/build-windows/CPackConfig.cmake
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v7
         with:
