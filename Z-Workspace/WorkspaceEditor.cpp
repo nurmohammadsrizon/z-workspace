@@ -12,13 +12,14 @@
 #include <QFont>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QSaveFile>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStandardItemModel>
+#include <QSettings>
 #include <QRegularExpression>
 #include <QSyntaxHighlighter>
 #include <QTabWidget>
@@ -70,10 +71,10 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     auto* save = new NeonButton("SAVE  CTRL+S", this);
     auto* saveAllButton = new NeonButton("SAVE ALL", this);
     m_focusButton = new NeonButton("MAXIMIZE EDITOR", this);
-    newFile->setToolTip("Create an empty file in the project or selected folder (Ctrl+N)");
     m_focusButton->setToolTip("Expand the editor and hide project navigation");
     m_workspaceLabel = new QLabel("NO WORKSPACE OPEN", this);
     m_workspaceLabel->setStyleSheet("color:#78eaff; letter-spacing:1px;");
+    newFile->setToolTip("Focus the new file name field below (Ctrl+N)");
     header->addWidget(openFolder);
     header->addWidget(newFile);
     header->addWidget(m_workspaceLabel, 1);
@@ -81,6 +82,20 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     header->addWidget(saveAllButton);
     header->addWidget(m_focusButton);
     layout->addLayout(header);
+
+    auto* createRow = new QHBoxLayout;
+    m_newFileName = new QLineEdit(this);
+    m_newFileName->setPlaceholderText("New file in selected folder (for example main.cpp or app.py)");
+    m_newFileName->setClearButtonEnabled(true);
+    m_newFileName->setStyleSheet("QLineEdit { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,130); padding:7px 9px; }"
+                                 "QLineEdit:focus { border:1px solid #00f0ff; }");
+    auto* createFileButton = new NeonButton("CREATE FILE", this);
+    m_fileStatus = new QLabel("New files go in the selected folder, or the open workspace root.", this);
+    m_fileStatus->setStyleSheet("color:#9defff;");
+    createRow->addWidget(m_newFileName, 2);
+    createRow->addWidget(createFileButton);
+    createRow->addWidget(m_fileStatus, 3);
+    layout->addLayout(createRow);
 
     auto* split = new QSplitter(Qt::Horizontal, this);
     m_model = new QFileSystemModel(this);
@@ -102,7 +117,12 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     layout->addWidget(split, 1);
 
     connect(openFolder, &QPushButton::clicked, this, &WorkspaceEditor::chooseFolder);
-    connect(newFile, &QPushButton::clicked, this, &WorkspaceEditor::createFile);
+    connect(newFile, &QPushButton::clicked, this, [this] {
+        m_newFileName->setFocus();
+        m_newFileName->selectAll();
+    });
+    connect(createFileButton, &QPushButton::clicked, this, &WorkspaceEditor::createFile);
+    connect(m_newFileName, &QLineEdit::returnPressed, this, &WorkspaceEditor::createFile);
     connect(save, &QPushButton::clicked, this, &WorkspaceEditor::saveCurrent);
     connect(saveAllButton, &QPushButton::clicked, this, &WorkspaceEditor::saveAll);
     connect(m_focusButton, &QPushButton::clicked, this, &WorkspaceEditor::toggleFocusMode);
@@ -129,13 +149,18 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     definitionHint->setStyleSheet("color:rgba(0,240,255,125); font-size:8pt;");
     layout->addWidget(definitionHint);
     auto* newShortcut = new QShortcut(QKeySequence::New, this);
-    connect(newShortcut, &QShortcut::activated, this, &WorkspaceEditor::createFile);
+    connect(newShortcut, &QShortcut::activated, this, [this] {
+        m_newFileName->setFocus();
+        m_newFileName->selectAll();
+    });
 
     setStyleSheet("QTreeView,QTabWidget::pane { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,100); }"
                   "QTreeView::item:selected { background:rgba(0,240,255,65); }"
                   "QTabBar::tab { background:#091426; color:#7aa9bc; padding:8px 14px; border:1px solid #112a3e; }"
                   "QTabBar::tab:selected { background:#102237; color:#61dafb; border-bottom:2px solid #00f0ff; }");
-    setWorkspace(QDir::homePath());
+    QSettings settings;
+    const QString lastWorkspace = settings.value("WorkspaceEditor/workspace").toString();
+    setWorkspace(!lastWorkspace.isEmpty() && QFileInfo(lastWorkspace).isDir() ? lastWorkspace : QDir::homePath());
 }
 
 void WorkspaceEditor::toggleFocusMode() {
@@ -152,10 +177,15 @@ void WorkspaceEditor::chooseFolder() {
 }
 
 void WorkspaceEditor::createFile() {
-    const QString name = QInputDialog::getText(this, "Create source file", "File name (for example main.cpp or app.py):").trimmed();
-    if (name.isEmpty()) return;
-    if (QFileInfo(name).fileName() != name || name == "." || name == "..") {
-        QMessageBox::warning(this, "Invalid file name", "Enter a file name without a folder path.");
+    const QString name = m_newFileName->text().trimmed();
+    if (name.isEmpty()) {
+        m_fileStatus->setText("Enter a file name first.");
+        m_newFileName->setFocus();
+        return;
+    }
+    if (QFileInfo(name).fileName() != name || name == "." || name == ".." || QDir::isAbsolutePath(name)) {
+        m_fileStatus->setText("Enter a file name only, without a folder path.");
+        m_newFileName->setFocus();
         return;
     }
 
@@ -168,10 +198,28 @@ void WorkspaceEditor::createFile() {
     const QString path = QDir(directory).absoluteFilePath(name);
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        QMessageBox::warning(this, "Could not create file", file.exists() ? "A file with that name already exists." : file.errorString());
+        if (file.exists()) m_fileStatus->setText("That file already exists.");
+        else m_fileStatus->setText(QString("Could not create file: ") + file.errorString());
+        m_newFileName->setFocus();
+        return;
+    }
+    if (!file.flush()) {
+        const QString error = file.errorString();
+        file.close();
+        QFile::remove(path);
+        m_fileStatus->setText("Could not finish creating file: " + error);
         return;
     }
     file.close();
+
+    m_newFileName->clear();
+    m_fileStatus->setText("Created " + path);
+    const QModelIndex created = m_model->index(path);
+    if (created.isValid()) {
+        m_tree->expand(created.parent());
+        m_tree->setCurrentIndex(created);
+        m_tree->scrollTo(created);
+    }
     openFile(path);
 }
 
@@ -181,6 +229,10 @@ void WorkspaceEditor::setWorkspace(const QString& path) {
     m_workspace = info.absoluteFilePath();
     m_workspaceLabel->setText(m_workspace);
     m_tree->setRootIndex(m_model->index(m_workspace));
+    m_tree->clearSelection();
+    m_tree->setCurrentIndex(QModelIndex());
+    QSettings settings;
+    settings.setValue("WorkspaceEditor/workspace", m_workspace);
 }
 
 void WorkspaceEditor::openFile(const QString& rawPath) {
@@ -267,6 +319,7 @@ void WorkspaceEditor::saveCurrent() {
         return;
     }
     editor->document()->setModified(false);
+    m_fileStatus->setText("Saved " + QFileInfo(path).fileName() + " in " + QFileInfo(path).absolutePath());
 }
 
 void WorkspaceEditor::saveAll() {

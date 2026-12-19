@@ -66,11 +66,15 @@ OperationsPanel::OperationsPanel(QWidget* parent) : QWidget(parent) {
     buildNetworkPage();
     buildProcessPage();
     buildFilesPage();
-    setStyleSheet("QTabWidget::pane { border: 1px solid rgba(0,240,255,90); background: rgba(2,6,17,210); }"
-                  "QTabBar::tab { color: #9defff; background: rgba(0,240,255,25); padding: 7px 13px; }"
-                  "QTabBar::tab:selected { color: white; background: rgba(0,240,255,75); }"
+    setStyleSheet("QTabWidget { background:#020611; }"
+                  "QTabWidget::pane { border:1px solid #165064; background:#020611; }"
+                  "QTabBar { background:#071321; }"
+                  "QTabBar::tab { color:#9defff; background:#081426; border:1px solid #17334a; padding:7px 13px; margin-right:3px; }"
+                  "QTabBar::tab:selected { color:#031018; background:#00d8e8; border-color:#00f0ff; font-weight:bold; }"
+                  "QTabBar::tab:hover:!selected { color:#eaffff; background:#13283e; }"
                   "QTableWidget, QTreeView, QPlainTextEdit, QLineEdit, QComboBox { background: rgba(2,6,17,235); color: #c9f7ff; border: 1px solid rgba(0,240,255,100); }"
-                  "QHeaderView::section { background: rgba(0,240,255,55); color: #eaffff; padding: 4px; border: 0; }"
+                  "QHeaderView { background:#071321; }"
+                  "QHeaderView::section { background:#102237; color:#00e5ff; padding:5px 7px; border:0; border-right:1px solid #173b50; border-bottom:1px solid #00aebc; }"
                   "QPushButton { color: #eaffff; background: rgba(0,240,255,45); border: 1px solid rgba(0,240,255,150); padding: 6px 10px; }"
                   "QPushButton:hover { background: rgba(0,240,255,100); }");
 }

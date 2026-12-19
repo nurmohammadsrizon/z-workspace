@@ -6,6 +6,7 @@ class QTreeView;
 class QFileSystemModel;
 class QTabWidget;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 
 class WorkspaceEditor : public QWidget {
@@ -31,6 +32,8 @@ private:
     QTreeView* m_tree = nullptr;
     QTabWidget* m_tabs = nullptr;
     QLabel* m_workspaceLabel = nullptr;
+    QLineEdit* m_newFileName = nullptr;
+    QLabel* m_fileStatus = nullptr;
     QPushButton* m_focusButton = nullptr;
     bool m_focusMode = false;
 };
