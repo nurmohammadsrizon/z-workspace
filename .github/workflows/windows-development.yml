@@ -39,7 +39,7 @@ jobs:
             throw "NSIS was not found at $nsisExe after installation."
           }
 
-      - name: Build and package Debug app
+      - name: Build and package development app
         shell: pwsh
         working-directory: Z-Workspace
         run: .\build-windows-dev.ps1 -QtDir "$env:QT_ROOT_DIR"
