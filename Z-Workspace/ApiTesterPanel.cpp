@@ -418,7 +418,14 @@ void ApiTesterPanel::sendRequest() {
     m_cancelled = false;
     m_timedOut = false;
     m_elapsed.start();
-    m_reply = m_network->sendCustomRequest(request, method.toUtf8(), body);
+    // Use Qt's dedicated operations for the common methods so request bodies
+    // (especially FastAPI JSON POST bodies) follow the normal HTTP code path.
+    if (method == "GET") m_reply = m_network->get(request);
+    else if (method == "HEAD") m_reply = m_network->head(request);
+    else if (method == "POST") m_reply = m_network->post(request, body);
+    else if (method == "PUT") m_reply = m_network->put(request, body);
+    else if (method == "DELETE" && body.isEmpty()) m_reply = m_network->deleteResource(request);
+    else m_reply = m_network->sendCustomRequest(request, method.toUtf8(), body);
     setBusy(true);
     m_resultLabel->setStyleSheet("color:#f9f871;");
     m_resultLabel->setText("SENDING  •  " + method + " " + url.toString());
@@ -465,10 +472,15 @@ void ApiTesterPanel::finishRequest(QNetworkReply* reply) {
         m_resultLabel->setStyleSheet("color:#ff6bac;");
         m_resultLabel->setText("REQUEST TIMED OUT  •  30 seconds");
     } else if (status > 0) {
-        const bool success = status < 400;
-        m_resultLabel->setStyleSheet(success ? "color:#a8ff60;" : "color:#ff6bac;");
-        m_resultLabel->setText(QString("%1  %2%3").arg(success ? "HTTP" : "HTTP ERROR").arg(status)
-                                   .arg(reason.isEmpty() ? QString() : "  " + reason));
+        if (status == 422) {
+            m_resultLabel->setStyleSheet("color:#ff6bac;");
+            m_resultLabel->setText("HTTP 422  •  Server rejected request data; inspect response JSON for field details");
+        } else {
+            const bool success = status < 400;
+            m_resultLabel->setStyleSheet(success ? "color:#a8ff60;" : "color:#ff6bac;");
+            m_resultLabel->setText(QString("%1  %2%3").arg(success ? "HTTP" : "HTTP ERROR").arg(status)
+                                       .arg(reason.isEmpty() ? QString() : "  " + reason));
+        }
     } else {
         m_resultLabel->setStyleSheet("color:#ff6bac;");
         m_resultLabel->setText("NETWORK ERROR  •  " + reply->errorString());
