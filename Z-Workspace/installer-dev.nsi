@@ -28,6 +28,20 @@ Section "Install"
     SetShellVarContext all
     SetOutPath "$INSTDIR"
     File /r "build-windows-dev\package\*"
+
+    IfFileExists "$INSTDIR\vc_redist.x64.exe" install_vcredist vcredist_done
+install_vcredist:
+    DetailPrint "Installing the Microsoft Visual C++ runtime..."
+    ExecWait '"$INSTDIR\vc_redist.x64.exe" /install /quiet /norestart' $R0
+    StrCmp $R0 0 vcredist_ok
+    StrCmp $R0 1638 vcredist_ok
+    StrCmp $R0 3010 vcredist_ok
+    MessageBox MB_ICONSTOP|MB_OK "The Microsoft Visual C++ runtime could not be installed (exit code $R0)."
+    Abort
+vcredist_ok:
+    Delete "$INSTDIR\vc_redist.x64.exe"
+    Goto vcredist_done
+vcredist_done:
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
     CreateDirectory "$SMPROGRAMS\Z Workspace Development"

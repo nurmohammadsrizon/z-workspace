@@ -43,10 +43,8 @@ if (Test-Path -LiteralPath $pdb) { Copy-Item -LiteralPath $pdb -Destination $pac
 & $deployTool --compiler-runtime --dir $packageDir $exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-foreach ($runtime in @("MSVCP140.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")) {
-    if (-not (Test-Path -LiteralPath (Join-Path $packageDir $runtime))) {
-        throw "The packaged app is missing the redistributable runtime '$runtime'. Check the Visual Studio C++ redistributables and windeployqt configuration."
-    }
+if (-not (Test-Path -LiteralPath (Join-Path $packageDir "vc_redist.x64.exe"))) {
+    throw "windeployqt did not stage vc_redist.x64.exe. The development installer would fail on machines without the MSVC runtime."
 }
 
 $distDir = Join-Path $projectDir "dist-dev"
