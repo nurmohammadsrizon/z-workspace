@@ -21,6 +21,7 @@
 #include <QNetworkRequest>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStackedWidget>
@@ -122,8 +123,17 @@ void ApiTesterPanel::buildUi() {
 
     auto* requestBar = new QHBoxLayout;
     m_method = new QComboBox(this);
-    m_method->addItems({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"});
-    m_method->setMinimumWidth(105);
+    m_method->addItems({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"});
+    // Keep the standard REST verbs in the dropdown while allowing custom HTTP
+    // methods to be typed directly into the selector.
+    m_method->setEditable(true);
+    m_method->setInsertPolicy(QComboBox::NoInsert);
+    m_method->setMaxVisibleItems(9);
+    m_method->setMinimumWidth(126);
+    m_method->setMinimumHeight(38);
+    m_method->setObjectName("httpMethodSelector");
+    m_method->setToolTip("Choose an HTTP method, or type a custom method.");
+    m_method->setCurrentText("GET");
     m_url = new QLineEdit(this);
     m_url->setPlaceholderText("http://127.0.0.1:8000/items  or  https://api.example.com/v1/health");
     m_history = new QComboBox(this);
@@ -261,6 +271,8 @@ void ApiTesterPanel::buildUi() {
     setStyleSheet(
         "QWidget { color:#d8fbff; }"
         "QLineEdit, QComboBox, QPlainTextEdit, QTableWidget, QTreeWidget { background:#020714; color:#d8fbff; border:1px solid rgba(0,240,255,90); padding:5px; selection-background-color:rgba(0,240,255,65); }"
+        "QComboBox#httpMethodSelector { color:#a8ff60; font-weight:700; padding-right:24px; }"
+        "QComboBox#httpMethodSelector::drop-down { width:24px; border-left:1px solid rgba(0,240,255,110); }"
         "QTabWidget::pane { border:1px solid rgba(0,240,255,75); background:#050b18; }"
         "QTabBar::tab { background:#091426; color:#82b8c8; padding:7px 13px; border:1px solid #112a3e; }"
         "QTabBar::tab:selected { background:#102237; color:#00f0ff; border-bottom:2px solid #00f0ff; }"
@@ -319,6 +331,17 @@ void ApiTesterPanel::addKeyValueRow(QTableWidget* table, const QString& key, con
 
 void ApiTesterPanel::sendRequest() {
     if (m_reply) return;
+    QString method = m_method->currentText().trimmed().toUpper();
+    static const QRegularExpression methodToken("^[A-Z][A-Z0-9!#$%&'*+.^_`|~-]*$");
+    if (!methodToken.match(method).hasMatch()) {
+        m_resultLabel->setStyleSheet("color:#ff6bac;");
+        m_resultLabel->setText("ERROR  •  Enter a valid HTTP method");
+        return;
+    }
+    const int methodIndex = m_method->findText(method, Qt::MatchFixedString);
+    if (methodIndex >= 0) m_method->setCurrentIndex(methodIndex);
+    else m_method->setEditText(method);
+
     const QString typedUrl = m_url->text().trimmed();
     if (typedUrl.isEmpty()) {
         m_resultLabel->setStyleSheet("color:#ff6bac;");
@@ -391,7 +414,6 @@ void ApiTesterPanel::sendRequest() {
         body = m_body->toPlainText().toUtf8();
     }
 
-    const QString method = m_method->currentText();
     if (method == "GET" || method == "HEAD") body.clear();
     m_cancelled = false;
     m_timedOut = false;

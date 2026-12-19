@@ -240,11 +240,14 @@ CodeEditor::CodeEditor(QWidget* parent) : QPlainTextEdit(parent) {
         "QScrollBar::handle:vertical { background: rgba(0,240,255,130); min-height: 20px; }");
     connect(m_completer, QOverload<const QModelIndex&>::of(&QCompleter::activated), this, &CodeEditor::insertCompletion);
 
-    // Re-parse shortly after typing stops (and on demand when "." needs fresh data).
+    // Debounce dependency indexing so large projects are not reparsed on every key.
     m_reindex = new QTimer(this);
     m_reindex->setSingleShot(true);
-    m_reindex->setInterval(700);
-    connect(m_reindex, &QTimer::timeout, this, [this] { m_intel.reindex(toPlainText()); });
+    m_reindex->setInterval(450);
+    connect(m_reindex, &QTimer::timeout, this, [this] {
+        m_intel.reindex(toPlainText());
+        if (hasFocus()) triggerCompletion(false);
+    });
     connect(this, &QPlainTextEdit::textChanged, this, [this] {
         m_intel.markStale();
         m_reindex->start();
@@ -814,6 +817,13 @@ void CodeEditor::startLanguageServer() {
     });
     connect(m_languageServer, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         m_lspReady = false;
+        m_lspCompletionId = 0;
+    });
+    connect(m_languageServer, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+        // Keep the internal index active if clangd/pyright exits unexpectedly.
+        m_lspReady = false;
+        m_lspCompletionId = 0;
+        m_lspPendingCompletion = false;
     });
     m_languageServer->start(executable, arguments);
     if (!m_languageServer->waitForStarted(1000)) return;
@@ -1026,6 +1036,36 @@ void CodeEditor::readLanguageServerOutput() {
             const QString detail = item.value("detail").toString();
             items.push_back({label, kindName(item.value("kind").toInt()), detail, {}});
         }
+
+        // Merge the built-in index with language-server results. A server can
+        // return an empty or partial list for an incomplete/broken environment.
+        const QTextCursor cursor = textCursor();
+        const QString line = cursor.block().text();
+        int start = cursor.positionInBlock();
+        while (start > 0 && (line[start - 1].isLetterOrNumber() || line[start - 1] == '_' || line[start - 1] == '$')) --start;
+        if (line.mid(start, cursor.positionInBlock() - start) != m_lspPrefix) continue;
+
+        QVector<CodeSymbol> fallback;
+        if (m_lspMemberContext) {
+            QString op;
+            if (start >= 1 && line[start - 1] == '.') op = ".";
+            else if (start >= 2 && line.mid(start - 2, 2) == "->") op = "->";
+            else if (start >= 2 && line.mid(start - 2, 2) == "::") op = "::";
+            const int opColumn = start - op.size();
+            const QString expr = expressionBefore(line, opColumn);
+            if (!op.isEmpty() && !expr.isEmpty())
+                fallback = m_intel.memberCompletions(expr, cursor.block().position() + opColumn);
+        } else {
+            fallback = m_intel.generalCompletions();
+        }
+        QSet<QString> seen;
+        for (const CodeSymbol& item : items) seen.insert(item.name.toCaseFolded());
+        for (const CodeSymbol& item : fallback) {
+            const QString key = item.name.toCaseFolded();
+            if (item.name.isEmpty() || seen.contains(key)) continue;
+            items.push_back(item);
+            seen.insert(key);
+        }
         showCompletionItems(items, m_lspPrefix, m_lspManual, m_lspMemberContext);
     }
 }
@@ -1095,8 +1135,12 @@ void CodeEditor::triggerCompletion(bool manual) {
                                (css && before.lastIndexOf("/*") > before.lastIndexOf("*/"));
     if (markupComment || (inCommentOrString(line.left(start)) && !htmlClassValue && !htmlIdValue)) { hideCompletion(); return; }
     if (!prefix.isEmpty() && prefix.front().isDigit()) { hideCompletion(); return; }
-    // A manual refresh also notices packages installed while the file was open.
-    if (manual || m_intel.isStale()) m_intel.reindex(toPlainText());
+    // Manual completion refreshes package and dependency indexes immediately;
+    // automatic typing uses the debounced reindex timer above.
+    if (manual) {
+        m_reindex->stop();
+        m_intel.reindex(toPlainText());
+    }
 
     if (markup) {
         QVector<CodeSymbol> items;
@@ -1145,7 +1189,6 @@ void CodeEditor::triggerCompletion(bool manual) {
         if (start >= 2 && (line.mid(start - 2, 2) == "->" || line.mid(start - 2, 2) == "::")) m_lspMemberContext = true;
         if (!m_languageServer) startLanguageServer();
         requestLanguageServerCompletion();
-        if (m_lspReady) return;
     }
 
     QVector<CodeSymbol> items;
