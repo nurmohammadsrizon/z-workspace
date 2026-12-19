@@ -23,6 +23,11 @@
 #include <algorithm>
 #ifndef Q_OS_WIN
 #include <QSocketNotifier>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 #include <cerrno>
@@ -118,8 +123,8 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent)
         " selection-background-color: rgba(255,42,109,140); selection-color: white; }"
         "QScrollBar:vertical { background: rgba(0,0,0,55); width: 7px; }"
         "QScrollBar::handle:vertical { background: rgba(0,240,255,130); min-height: 20px; }");
-    QFont mono("JetBrains Mono");
-    mono.setStyleHint(QFont::Monospace);
+    QFont mono("Cascadia Code");
+    mono.setStyleHint(QFont::Monospace, QFont::PreferAntialias);
     mono.setPointSize(10);
     m_output->setFont(mono);
     layout->addWidget(m_output, 1);
@@ -150,7 +155,6 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent)
 #endif
     appendText("Ctrl+Tab switches terminals  •  Ctrl+Shift+T opens one  •  Ctrl+Shift+W closes one\n",
                colorFormat(withAlpha(th.secondary, 175)));
-    startShell();
 }
 
 TerminalWidget::~TerminalWidget()
@@ -158,7 +162,10 @@ TerminalWidget::~TerminalWidget()
 #ifdef Q_OS_WIN
     if (m_shellProcess && m_shellProcess->state() != QProcess::NotRunning) {
         m_shellProcess->terminate();
-        if (!m_shellProcess->waitForFinished(500)) m_shellProcess->kill();
+        if (!m_shellProcess->waitForFinished(500)) {
+            m_shellProcess->kill();
+            m_shellProcess->waitForFinished(1000);
+        }
     }
 #else
     if (m_notifier) m_notifier->setEnabled(false);
@@ -178,6 +185,7 @@ QString TerminalWidget::workingDirectory() const
 
 void TerminalWidget::focusInput()
 {
+    if (!m_started) startShell();
     if (m_output) m_output->setFocus(Qt::OtherFocusReason);
 }
 
@@ -214,6 +222,12 @@ void TerminalWidget::startShell()
         return;
     }
     m_shellProcess = new QProcess(this);
+    // Start in the signed-in Windows user's profile folder, independent of the
+    // working directory inherited by the application shortcut.
+    m_shellProcess->setWorkingDirectory(QDir::homePath());
+    m_shellProcess->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->flags |= CREATE_NO_WINDOW;
+    });
     m_shellProcess->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_shellProcess, &QProcess::readyReadStandardOutput, this, &TerminalWidget::readOutput);
     connect(m_shellProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
@@ -223,7 +237,7 @@ void TerminalWidget::startShell()
                 flushOutput();
                 processFinished(code);
             });
-    m_shellProcess->start(powershell, {"-NoLogo", "-NoExit", "-Command", "-"});
+    m_shellProcess->start(powershell, {"-NoLogo", "-NoExit"});
     if (!m_shellProcess->waitForStarted(3000)) {
         appendText("ERROR: Could not start PowerShell.\n", colorFormat(kAnsi[1], true));
         return;
@@ -639,7 +653,9 @@ void TerminalWidget::appendPrompt()
 
     QString shown = m_cwd.isEmpty() ? QDir::homePath() : m_cwd;
     const QString home = QDir::homePath();
+#ifndef Q_OS_WIN
     if (shown.startsWith(home)) shown.replace(0, home.size(), "~");
+#endif
     const QTextCharFormat frame = colorFormat(withAlpha(th.primary, 150));
     p.push_back({"╭─[", frame});
     QString user = qEnvironmentVariable("USER");

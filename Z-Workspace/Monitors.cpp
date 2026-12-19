@@ -13,6 +13,7 @@
 #include <QShowEvent>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -26,8 +27,9 @@ namespace {
 constexpr int kHist = 60;
 
 QFont mono(int pt, bool bold = false) {
-    QFont f("JetBrains Mono");
-    f.setStyleHint(QFont::Monospace);
+    QFont f("Bahnschrift");
+    f.setStyleHint(QFont::SansSerif, QFont::PreferAntialias);
+    f.setStretch(QFont::SemiCondensed);
     f.setPointSize(pt);
     f.setBold(bold);
     return f;
@@ -207,15 +209,19 @@ void SysMonitor::sample() {
     }
 
     quint64 rx = 0, tx = 0;
-    PMIB_IF_TABLE2 table = nullptr;
-    if (GetIfTable2(&table) == NO_ERROR && table) {
-        for (ULONG i = 0; i < table->NumEntries; ++i) {
-            const MIB_IF_ROW2& row = table->Table[i];
-            if (row.Type == IF_TYPE_SOFTWARE_LOOPBACK || row.OperStatus != IfOperStatusUp) continue;
-            rx += row.InOctets;
-            tx += row.OutOctets;
+    ULONG tableSize = 0;
+    GetIfTable(nullptr, &tableSize, FALSE);
+    if (tableSize > 0) {
+        std::vector<unsigned char> tableBuffer(tableSize);
+        auto* table = reinterpret_cast<PMIB_IFTABLE>(tableBuffer.data());
+        if (GetIfTable(table, &tableSize, FALSE) == NO_ERROR) {
+            for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                const MIB_IFROW& row = table->table[i];
+                if (row.dwType == IF_TYPE_SOFTWARE_LOOPBACK || row.dwOperStatus != MIB_IF_OPER_STATUS_OPERATIONAL) continue;
+                rx += row.dwInOctets;
+                tx += row.dwOutOctets;
+            }
         }
-        FreeMibTable(table);
     }
     const double dt = qMax(0.2, m_clock.restart() / 1000.0);
     if (m_haveNet) {

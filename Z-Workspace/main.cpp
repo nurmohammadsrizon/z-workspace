@@ -13,8 +13,9 @@ int main(int argc, char *argv[])
     QApplication::setOrganizationName("Z Workspace");
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/zworkspace.png")));
 
-    QFont font("JetBrains Mono");
-    font.setStyleHint(QFont::Monospace);
+    QFont font("Bahnschrift");
+    font.setStyleHint(QFont::SansSerif, QFont::PreferAntialias);
+    font.setPointSize(10);
     app.setFont(font);
 
     MainWindow window;

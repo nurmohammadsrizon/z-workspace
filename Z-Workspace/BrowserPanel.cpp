@@ -31,7 +31,7 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
     m_view = new QTextBrowser(this);
     m_view->setOpenExternalLinks(false);
     m_view->setOpenLinks(false);
-    m_view->setHtml("<div style='color:#c9f7ff; background:#020611; padding:24px; font-family:monospace'>"
+    m_view->setHtml("<div style='color:#c9f7ff; background:#020611; padding:24px; font-family:Bahnschrift,sans-serif'>"
                     "<h2 style='color:#00f0ff'>Z WORKSPACE // WEB LINK</h2>"
                     "<p>Enter a URL or search term. This built-in viewer stays inside Z Workspace.</p>"
                     "<p style='color:#f9f871'>Note: sites that require JavaScript, video DRM, or browser extensions need the optional Qt WebEngine component.</p></div>");
@@ -70,7 +70,7 @@ void BrowserPanel::loadUrl(const QUrl& url, bool addToHistory) {
         m_historyIndex = m_history.size() - 1;
     }
     m_address->setText(url.toString());
-    m_view->setHtml("<div style='color:#00f0ff; font-family:monospace; padding:24px'>ESTABLISHING SECURE WEB LINK…</div>");
+    m_view->setHtml("<div style='color:#00f0ff; font-family:Bahnschrift,sans-serif; padding:24px'>ESTABLISHING SECURE WEB LINK…</div>");
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::UserAgentHeader, "Z Workspace/2.079 built-in reader");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -78,7 +78,7 @@ void BrowserPanel::loadUrl(const QUrl& url, bool addToHistory) {
     connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
         const QByteArray body = reply->readAll();
         if (reply->error() != QNetworkReply::NoError) {
-            m_view->setHtml("<div style='color:#ff6bac; font-family:monospace; padding:24px'><h2>WEB LINK FAILED</h2><p>" + reply->errorString().toHtmlEscaped() + "</p></div>");
+            m_view->setHtml("<div style='color:#ff6bac; font-family:Bahnschrift,sans-serif; padding:24px'><h2>WEB LINK FAILED</h2><p>" + reply->errorString().toHtmlEscaped() + "</p></div>");
         } else {
             m_view->document()->setBaseUrl(url);
             m_view->setHtml(QString::fromUtf8(body));

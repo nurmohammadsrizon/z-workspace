@@ -15,11 +15,12 @@
 #include <QWindow>
 #include <cmath>
 
-static const QString kMono = "JetBrains Mono";
+static const QString kInterface = "Bahnschrift";
 
 static QFont monoFont(int pt, bool bold = false, qreal spacing = 0) {
-    QFont f(kMono);
-    f.setStyleHint(QFont::Monospace);
+    QFont f(kInterface);
+    f.setStyleHint(QFont::SansSerif, QFont::PreferAntialias);
+    f.setStretch(QFont::SemiCondensed);
     f.setPointSize(pt);
     f.setBold(bold);
     if (spacing > 0) f.setLetterSpacing(QFont::AbsoluteSpacing, spacing);
@@ -244,7 +245,7 @@ void TitleBar::paintEvent(QPaintEvent*) {
     p.restore();
 
     // Title
-    QFont f = monoFont(15, true, 4);
+    QFont f = monoFont(15, true, 1.4);
     p.setFont(f);
     const QFontMetrics fm(f);
     const QPointF tp(60, height() / 2.0 + 6);
@@ -266,7 +267,7 @@ void TitleBar::paintEvent(QPaintEvent*) {
     // Subtitle with a little signal meter
     const qreal sx = tp.x() + fm.horizontalAdvance(a + b + c) + 26;
     if (sx + 330 < width() - 150) {
-        p.setFont(monoFont(8, false, 2));
+        p.setFont(monoFont(8, false, 0.8));
         p.setPen(withAlpha(th.primary, 150));
         p.drawText(QPointF(sx, height() / 2.0 + 4), "KERNEL LINK ESTABLISHED  //  ENCRYPTED  //  2077");
         for (int i = 0; i < 5; ++i) {

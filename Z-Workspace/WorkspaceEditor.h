@@ -13,6 +13,7 @@ class WorkspaceEditor : public QWidget {
 public:
     explicit WorkspaceEditor(QWidget* parent = nullptr);
     QString workspacePath() const { return m_workspace; }
+    void openFile(const QString& path);
 
 signals:
     void focusModeChanged(bool enabled);
@@ -21,7 +22,6 @@ private:
     void chooseFolder();
     void createFile();
     void setWorkspace(const QString& path);
-    void openFile(const QString& path);
     void saveCurrent();
     void saveAll();
     void toggleFocusMode();

@@ -185,6 +185,9 @@ void WorkspaceEditor::setWorkspace(const QString& path) {
 
 void WorkspaceEditor::openFile(const QString& rawPath) {
     const QString path = QFileInfo(rawPath).absoluteFilePath();
+    const QString relativePath = QDir(m_workspace).relativeFilePath(path);
+    if (relativePath == ".." || relativePath.startsWith("../") || relativePath.startsWith("..\\") || QDir::isAbsolutePath(relativePath))
+        setWorkspace(QFileInfo(path).absolutePath());
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (m_tabs->widget(i)->property("filePath").toString() == path) {
             m_tabs->setCurrentIndex(i);
@@ -197,7 +200,7 @@ void WorkspaceEditor::openFile(const QString& rawPath) {
     if (bytes.contains('\0')) return;
 
     auto* editor = new CodeEditor(this);
-    QFont mono("JetBrains Mono"); mono.setStyleHint(QFont::Monospace); mono.setPointSize(10);
+    QFont mono("Cascadia Code"); mono.setStyleHint(QFont::Monospace, QFont::PreferAntialias); mono.setPointSize(10);
     editor->setFont(mono);
     editor->setStyleSheet("QPlainTextEdit { background:#020714; color:#d8fbff; border:0; selection-background-color:rgba(255,42,109,150); }");
     editor->configureForSuffix(QFileInfo(path).suffix());

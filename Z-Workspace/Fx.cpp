@@ -14,8 +14,8 @@
 // ───────────────────────────── MatrixRain ─────────────────────────────
 
 MatrixRain::MatrixRain(QWidget* parent) : QWidget(parent) {
-    m_font = QFont("DejaVu Sans Mono");
-    m_font.setStyleHint(QFont::Monospace);
+    m_font = QFont("Cascadia Mono");
+    m_font.setStyleHint(QFont::Monospace, QFont::PreferAntialias);
     m_font.setPixelSize(15);
     for (ushort c = 0xFF66; c <= 0xFF9D; ++c) m_glyphs.push_back(QChar(c));
     for (QChar c : QString("0123456789ABCDEF<>/\\|=+*:.")) m_glyphs.push_back(c);

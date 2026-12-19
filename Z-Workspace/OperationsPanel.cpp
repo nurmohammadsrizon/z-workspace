@@ -458,17 +458,12 @@ QString OperationsPanel::targetDirectory() const {
     return m_currentDir;
 }
 
-void OperationsPanel::openInEditor(const QString& path) {
-    FileReaderDialog editor(path, this);
-    editor.exec();
-}
-
 void OperationsPanel::openPath() {
     const QModelIndex index = m_files->currentIndex();
     if (!index.isValid()) return;
     const QFileInfo info = m_fileModel->fileInfo(index);
     if (info.isDir()) setDirectory(info.absoluteFilePath());
-    else if (FileReaderDialog::canReadAsText(info.absoluteFilePath())) openInEditor(info.absoluteFilePath());
+    else if (FileReaderDialog::canReadAsText(info.absoluteFilePath())) emit openFileRequested(info.absoluteFilePath());
     else QDesktopServices::openUrl(QUrl::fromLocalFile(info.absoluteFilePath()));
 }
 
@@ -514,7 +509,7 @@ void OperationsPanel::createFile() {
     m_fileStatus->setText("✔ created " + path);
     const QModelIndex created = m_fileModel->index(path);
     if (created.isValid()) { m_files->expand(created.parent()); m_files->setCurrentIndex(created); }
-    openInEditor(path);
+    emit openFileRequested(path);
 }
 
 void OperationsPanel::createFolder() {

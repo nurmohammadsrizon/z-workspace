@@ -8,6 +8,21 @@ $projectDir = $PSScriptRoot
 $buildDir = Join-Path $projectDir "build-windows"
 $qtBin = Join-Path $QtDir "bin"
 
+# Help windeployqt locate the Visual C++ runtime so the installer can run on
+# Windows machines that do not have Visual Studio installed.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+if (Test-Path -LiteralPath $vswhere) {
+    $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($LASTEXITCODE -eq 0 -and $vsPath) {
+        $env:VCINSTALLDIR = Join-Path $vsPath "VC"
+    }
+}
+
+$nsisDir = Join-Path ${env:ProgramFiles(x86)} "NSIS"
+if (Test-Path (Join-Path $nsisDir "makensis.exe")) {
+    $env:PATH = "$nsisDir;$env:PATH"
+}
+
 if (-not (Test-Path (Join-Path $qtBin "windeployqt.exe"))) {
     throw "windeployqt.exe was not found under '$qtBin'. Pass the Qt MSVC kit directory, such as C:\Qt\6.x.x\msvc2022_64."
 }

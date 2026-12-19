@@ -3,6 +3,13 @@ project(ZWorkSpace VERSION 2.079 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
+if(WIN32 AND MSVC)
+    # Keep the MSVC runtime beside the application so Windows installations do
+    # not depend on a Visual C++ redistributable already being installed.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${CMAKE_INSTALL_BINDIR})
+    include(InstallRequiredSystemLibraries)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -34,6 +41,8 @@ target_link_libraries(zworkspace PRIVATE
 )
 
 if(WIN32)
+    # Start as a GUI application instead of opening a console window alongside it.
+    set_target_properties(zworkspace PROPERTIES WIN32_EXECUTABLE TRUE)
     target_link_libraries(zworkspace PRIVATE iphlpapi)
     configure_file(app_icon.rc.in ${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc @ONLY)
     target_sources(zworkspace PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc)
@@ -57,12 +66,14 @@ if(QT_VERSION_MAJOR EQUAL 6 AND COMMAND qt_generate_deploy_app_script)
         qt_generate_deploy_app_script(
             TARGET zworkspace
             FILENAME_VARIABLE zworkspace_deploy_script
+            NO_COMPILER_RUNTIME
             NO_UNSUPPORTED_PLATFORM_ERROR
         )
     else()
         qt_generate_deploy_app_script(
             TARGET zworkspace
             OUTPUT_SCRIPT zworkspace_deploy_script
+            NO_COMPILER_RUNTIME
             NO_UNSUPPORTED_PLATFORM_ERROR
         )
     endif()
@@ -79,7 +90,9 @@ if(WIN32)
     set(CPACK_NSIS_PACKAGE_NAME "Z Workspace")
     set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/zworkspace.ico")
     set(CPACK_NSIS_MUI_UNIICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/zworkspace.ico")
-    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\zworkspace.exe")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin/zworkspace.exe")
+    set(CPACK_NSIS_MENU_LINKS "bin/zworkspace.exe" "Z Workspace")
+    set(CPACK_NSIS_MUI_FINISHPAGE_RUN "zworkspace.exe")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
 elseif(UNIX AND NOT APPLE)
     set(CPACK_GENERATOR "DEB;TGZ")

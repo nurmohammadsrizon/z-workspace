@@ -157,7 +157,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_pages->addWidget(systemPanel);
 
     auto* toolsPanel = new HudPanel("SYSTEM TOOLBOX  //  NETWORK  //  PROCESSES  //  FILES", content);
-    toolsPanel->body()->addWidget(new OperationsPanel(toolsPanel));
+    auto* operationsPanel = new OperationsPanel(toolsPanel);
+    toolsPanel->body()->addWidget(operationsPanel);
+    connect(operationsPanel, &OperationsPanel::openFileRequested, this, [this, workspaceEditor](const QString& path) {
+        showTool(0);
+        workspaceEditor->openFile(path);
+    });
     m_pages->addWidget(toolsPanel);
 
     auto* browserPanel = new HudPanel("WEB LINK", content);
@@ -218,6 +223,7 @@ void MainWindow::showTool(int index)
     m_pages->setCurrentIndex(index);
     for (int i = 0; i < m_toolButtons.size(); ++i) m_toolButtons[i]->setChecked(i == index);
     m_activePage = m_pages->currentWidget();
+    if (index == 1 && m_terminal) m_terminal->focusInput();
     updateQuietArea();
 }
 

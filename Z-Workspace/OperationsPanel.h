@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QString>
 #include <QWidget>
 
 class QComboBox;
@@ -19,6 +20,9 @@ class OperationsPanel : public QWidget {
 public:
     explicit OperationsPanel(QWidget* parent = nullptr);
 
+signals:
+    void openFileRequested(const QString& path);
+
 private:
     void buildNetworkPage();
     void buildProcessPage();
@@ -31,7 +35,6 @@ private:
     void createFolder();
     void setDirectory(const QString& path);
     QString targetDirectory() const;
-    void openInEditor(const QString& path);
     void showFileMenu(const QPoint& pos);
     void renameSelected();
     void deleteSelected();

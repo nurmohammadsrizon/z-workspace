@@ -122,7 +122,7 @@ FileReaderDialog::FileReaderDialog(const QString& path, QWidget* parent) : QDial
     layout->addLayout(header);
 
     m_editor = new CodeEditor(this);
-    QFont mono("JetBrains Mono"); mono.setStyleHint(QFont::Monospace); mono.setPointSize(10);
+    QFont mono("Cascadia Code"); mono.setStyleHint(QFont::Monospace, QFont::PreferAntialias); mono.setPointSize(10);
     m_editor->setFont(mono);
     // Opaque background: the editor never has to repaint the animated window behind it.
     m_editor->setStyleSheet("QPlainTextEdit { background:#020714; color:#d8fbff; border:1px solid rgba(0,240,255,160);"
