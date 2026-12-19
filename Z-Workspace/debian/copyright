@@ -1,0 +1,11 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Z Code
+Upstream-Contact: Nur Mohammad Srizon
+Source: https://github.com/nurmohammadsrizon/z-workspace
+
+Files: *
+Copyright: 2026 Nur Mohammad Srizon
+License: Proprietary
+ All rights reserved. The original Z Code materials are proprietary and are
+ licensed under the terms in LICENSE.txt. Third-party components are subject
+ to their own license terms, which remain unaffected.

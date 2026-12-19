@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Z Workspace
-Comment=Z Workspace desktop application
-Exec=zworkspace
-Icon=zworkspace
-Terminal=false
-Categories=Utility;

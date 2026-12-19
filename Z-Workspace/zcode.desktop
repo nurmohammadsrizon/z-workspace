@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Z Code
+Comment=Z Code desktop application
+Exec=zcode
+Icon=zcode
+Terminal=false
+Categories=Development;IDE;Utility;
+StartupWMClass=zcode

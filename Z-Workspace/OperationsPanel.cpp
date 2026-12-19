@@ -85,7 +85,7 @@ void OperationsPanel::buildNetworkPage() {
 #ifdef Q_OS_WIN
     auto* note = new QLabel("Wi-Fi uses the Windows WLAN service. Passwords are used to create a temporary connection profile.", page);
 #else
-    auto* note = new QLabel("Wi-Fi uses NetworkManager. Passwords are supplied only to the current connection attempt and are not saved by Z Workspace.", page);
+    auto* note = new QLabel("Wi-Fi uses NetworkManager. Passwords are supplied only to the current connection attempt and are not saved by Z Code.", page);
 #endif
     note->setWordWrap(true);
     layout->addWidget(note);
@@ -211,7 +211,7 @@ void OperationsPanel::connectWifi() {
         m_wifiConnect->start("netsh", {"wlan", "connect", "name=" + ssid, "ssid=" + ssid});
         return;
     }
-    QTemporaryFile profile(QDir::temp().filePath("Z Workspace-wifi-XXXXXX.xml"));
+    QTemporaryFile profile(QDir::temp().filePath("Z Code-wifi-XXXXXX.xml"));
     profile.setAutoRemove(false);
     if (!profile.open()) { m_networkStatus->setPlainText("Could not create temporary Wi-Fi profile."); return; }
     const QByteArray xml = QString(
@@ -326,15 +326,15 @@ struct FileTemplate { const char* label; const char* ext; const char* body; bool
 const FileTemplate kTemplates[] = {
     {"Empty file", "", "", false},
 #ifdef Q_OS_WIN
-    {"PowerShell script (.ps1)", "ps1", "Write-Output \"Hello from Z Workspace\"\n", false},
+    {"PowerShell script (.ps1)", "ps1", "Write-Output \"Hello from Z Code\"\n", false},
 #else
-    {"Bash script (.sh)", "sh", "#!/usr/bin/env bash\nset -euo pipefail\n\necho \"Hello from Z Workspace\"\n", true},
+    {"Bash script (.sh)", "sh", "#!/usr/bin/env bash\nset -euo pipefail\n\necho \"Hello from Z Code\"\n", true},
 #endif
-    {"Python script (.py)", "py", "#!/usr/bin/env python3\n\n\ndef main():\n    print(\"Hello from Z Workspace\")\n\n\nif __name__ == \"__main__\":\n    main()\n", true},
-    {"C++ source (.cpp)", "cpp", "#include <iostream>\n\nint main() {\n    std::cout << \"Hello from Z Workspace\" << std::endl;\n    return 0;\n}\n", false},
-    {"C source (.c)", "c", "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello from Z Workspace\\n\");\n    return 0;\n}\n", false},
-    {"JavaScript (.js)", "js", "#!/usr/bin/env node\n\nconsole.log(\"Hello from Z Workspace\");\n", true},
-    {"HTML page (.html)", "html", "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Z Workspace</title>\n</head>\n<body>\n  <h1>Hello from Z Workspace</h1>\n</body>\n</html>\n", false},
+    {"Python script (.py)", "py", "#!/usr/bin/env python3\n\n\ndef main():\n    print(\"Hello from Z Code\")\n\n\nif __name__ == \"__main__\":\n    main()\n", true},
+    {"C++ source (.cpp)", "cpp", "#include <iostream>\n\nint main() {\n    std::cout << \"Hello from Z Code\" << std::endl;\n    return 0;\n}\n", false},
+    {"C source (.c)", "c", "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello from Z Code\\n\");\n    return 0;\n}\n", false},
+    {"JavaScript (.js)", "js", "#!/usr/bin/env node\n\nconsole.log(\"Hello from Z Code\");\n", true},
+    {"HTML page (.html)", "html", "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Z Code</title>\n</head>\n<body>\n  <h1>Hello from Z Code</h1>\n</body>\n</html>\n", false},
     {"Markdown (.md)", "md", "# Title\n\n", false},
     {"Text file (.txt)", "txt", "", false},
 };

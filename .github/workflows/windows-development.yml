@@ -47,7 +47,7 @@ jobs:
       - name: Upload development build
         uses: actions/upload-artifact@v7
         with:
-          name: z-workspace-windows-development
+          name: z-code-windows-development
           path: Z-Workspace/build-windows-dev/package
           if-no-files-found: error
           retention-days: 14
@@ -55,7 +55,7 @@ jobs:
       - name: Upload Windows development installer
         uses: actions/upload-artifact@v7
         with:
-          name: z-workspace-windows-development-installer
-          path: Z-Workspace/dist-dev/z-workspace-dev-setup-win64.exe
+          name: z-code-windows-development-installer
+          path: Z-Workspace/dist-dev/z-code-dev-setup-win64.exe
           if-no-files-found: error
           retention-days: 14

@@ -33,7 +33,7 @@ bool FileReaderDialog::canReadAsText(const QString& path) {
 }
 
 FileReaderDialog::FileReaderDialog(const QString& path, QWidget* parent) : QDialog(parent), m_path(path) {
-    setWindowTitle("Z Workspace Editor // " + QFileInfo(path).fileName());
+    setWindowTitle("Z Code Editor // " + QFileInfo(path).fileName());
     setMinimumSize(720, 500);
     resize(1080, 740);
     setModal(true);
@@ -115,7 +115,7 @@ int FileReaderDialog::scanY() const { return 54 + int(m_phase * qMax(1, height()
 void FileReaderDialog::refreshHeader() {
     const QFileInfo info(m_path);
     m_title->setText("CODE EDITOR  //  " + info.fileName().toUpper());
-    setWindowTitle("Z Workspace Editor // " + info.fileName());
+    setWindowTitle("Z Code Editor // " + info.fileName());
 }
 
 void FileReaderDialog::setStatus(const QString& text, const QString& color) {

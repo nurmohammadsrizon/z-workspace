@@ -32,8 +32,8 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
     m_view->setOpenExternalLinks(false);
     m_view->setOpenLinks(false);
     m_view->setHtml("<div style='color:#c9f7ff; background:#020611; padding:24px; font-family:Bahnschrift,sans-serif'>"
-                    "<h2 style='color:#00f0ff'>Z WORKSPACE // WEB LINK</h2>"
-                    "<p>Enter a URL or search term. This built-in viewer stays inside Z Workspace.</p>"
+                    "<h2 style='color:#00f0ff'>Z CODE // WEB LINK</h2>"
+                    "<p>Enter a URL or search term. This built-in viewer stays inside Z Code.</p>"
                     "<p style='color:#f9f871'>Note: sites that require JavaScript, video DRM, or browser extensions need the optional Qt WebEngine component.</p></div>");
     layout->addWidget(m_view, 1);
     m_network = new QNetworkAccessManager(this);
@@ -72,7 +72,7 @@ void BrowserPanel::loadUrl(const QUrl& url, bool addToHistory) {
     m_address->setText(url.toString());
     m_view->setHtml("<div style='color:#00f0ff; font-family:Bahnschrift,sans-serif; padding:24px'>ESTABLISHING SECURE WEB LINK…</div>");
     QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::UserAgentHeader, "Z Workspace/2.079 built-in reader");
+    request.setHeader(QNetworkRequest::UserAgentHeader, "Z Code/2.079 built-in reader");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     auto* reply = m_network->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url] {

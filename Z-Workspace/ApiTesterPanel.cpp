@@ -383,7 +383,7 @@ void ApiTesterPanel::sendRequest() {
     url.setQuery(query);
     request.setUrl(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setRawHeader("User-Agent", "Z Workspace API Workbench/1.0");
+    request.setRawHeader("User-Agent", "Z Code API Workbench/1.0");
     bool hasContentType = false;
     for (int row = 0; row < m_headers->rowCount(); ++row) {
         const auto* enabled = m_headers->item(row, 0);

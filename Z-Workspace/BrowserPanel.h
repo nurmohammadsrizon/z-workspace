@@ -9,7 +9,7 @@ class QNetworkAccessManager;
 class QNetworkReply;
 class QTextBrowser;
 
-// Lightweight embedded web viewer. It intentionally stays inside Z Workspace and never launches an external browser.
+// Lightweight embedded web viewer. It intentionally stays inside Z Code and never launches an external browser.
 class BrowserPanel : public QWidget {
     Q_OBJECT
 public:

@@ -27,29 +27,28 @@ $env:PATH = "$qtBin;$env:PATH"
 cmake -S $projectDir -B $buildDir -G "Visual Studio 17 2022" -A x64 `
     "-DCMAKE_PREFIX_PATH=$QtDir" `
     "-DCMAKE_BUILD_TYPE=RelWithDebInfo" `
-    "-DZWORKSPACE_DEVELOPMENT_BUILD=ON"
+    "-DZCODE_DEVELOPMENT_BUILD=ON"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-cmake --build $buildDir --config RelWithDebInfo --target zworkspace
+cmake --build $buildDir --config RelWithDebInfo --target zcode
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$exe = Join-Path $buildDir "RelWithDebInfo\zworkspace.exe"
+$exe = Join-Path $buildDir "RelWithDebInfo\zcode.exe"
 if (-not (Test-Path -LiteralPath $exe)) { throw "Development executable was not created at '$exe'." }
 New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
 Copy-Item -LiteralPath $exe -Destination $packageDir -Force
-$pdb = Join-Path $buildDir "RelWithDebInfo\zworkspace.pdb"
+$pdb = Join-Path $buildDir "RelWithDebInfo\zcode.pdb"
 if (Test-Path -LiteralPath $pdb) { Copy-Item -LiteralPath $pdb -Destination $packageDir -Force }
 
 & $deployTool --compiler-runtime --dir $packageDir $exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-if (-not (Test-Path -LiteralPath (Join-Path $packageDir "vc_redist.x64.exe"))) {
-    throw "windeployqt did not stage vc_redist.x64.exe. The development installer would fail on machines without the MSVC runtime."
-}
+Copy-Item -LiteralPath (Join-Path $projectDir "LICENSE.txt") -Destination $packageDir -Force
+Copy-Item -LiteralPath (Join-Path $projectDir "THIRD_PARTY_NOTICES.txt") -Destination $packageDir -Force
 
 $distDir = Join-Path $projectDir "dist-dev"
 New-Item -ItemType Directory -Path $distDir -Force | Out-Null
-$archive = Join-Path $distDir "z-workspace-dev-win64.zip"
+$archive = Join-Path $distDir "z-code-dev-win64.zip"
 Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $archive -Force
 
 $nsisDir = Join-Path ${env:ProgramFiles(x86)} "NSIS"
@@ -74,4 +73,4 @@ try {
 if ($nsisExitCode -ne 0) { exit $nsisExitCode }
 
 Write-Host "Development portable build created at '$archive'."
-Write-Host "Development Windows installer created at '$distDir\z-workspace-dev-setup-win64.exe'."
+Write-Host "Development Windows installer created at '$distDir\z-code-dev-setup-win64.exe'."

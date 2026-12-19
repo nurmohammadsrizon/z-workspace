@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <title>Z Code</title>
+  <desc>Neon Z Code application icon</desc>
   <defs>
     <linearGradient id="bg" x1="48" y1="36" x2="466" y2="482" gradientUnits="userSpaceOnUse">
       <stop stop-color="#101a35"/>

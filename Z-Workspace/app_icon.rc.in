@@ -1,1 +1,30 @@
-IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/assets/zworkspace.ico"
+IDI_ICON1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/assets/zcode.ico"
+
+1 VERSIONINFO
+ FILEVERSION @ZCODE_RC_VERSION_MAJOR@,@ZCODE_RC_VERSION_MINOR@,@ZCODE_RC_VERSION_PATCH@,0
+ PRODUCTVERSION @ZCODE_RC_VERSION_MAJOR@,@ZCODE_RC_VERSION_MINOR@,@ZCODE_RC_VERSION_PATCH@,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Nur Mohammad Srizon\0"
+            VALUE "FileDescription", "Z Code development environment\0"
+            VALUE "FileVersion", "@PROJECT_VERSION@\0"
+            VALUE "InternalName", "zcode\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Nur Mohammad Srizon. All rights reserved.\0"
+            VALUE "OriginalFilename", "zcode.exe\0"
+            VALUE "ProductName", "Z Code\0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

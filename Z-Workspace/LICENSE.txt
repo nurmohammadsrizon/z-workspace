@@ -1,0 +1,43 @@
+Z CODE END USER LICENSE AGREEMENT
+
+Copyright (C) 2026 Nur Mohammad Srizon. All rights reserved.
+
+This agreement covers the original Z Code application code, product branding,
+and artwork that are owned by Nur Mohammad Srizon (the "Z Code Materials").
+It does not replace or restrict the separate license terms for third-party
+software distributed with or used by Z Code.
+
+1. License
+
+After you accept this agreement, Nur Mohammad Srizon grants you a limited,
+non-exclusive, non-transferable license to install and use the Z Code Materials
+for internal development work. All rights not expressly granted here are
+reserved.
+
+2. Restrictions
+
+You may not sell, sublicense, publish, distribute, or make the Z Code Materials
+available to other people; remove copyright or proprietary notices; or create
+and distribute modified copies of the Z Code Materials, except where a right
+under applicable law or a third-party component license cannot be restricted.
+
+3. Third-party components
+
+Z Code may include or use third-party software. Those components remain subject
+to their own license terms, which take precedence for those components. See
+THIRD_PARTY_NOTICES.txt and the component license texts for details. This
+agreement does not grant rights to third-party software.
+
+4. Termination
+
+This license ends if you materially violate its terms. When it ends, stop using
+the Z Code Materials and remove copies under your control. Third-party rights
+and obligations are unaffected.
+
+5. Warranty and liability
+
+To the maximum extent permitted by applicable law, the Z Code Materials are
+provided "as is" and without warranties. Nothing in this agreement excludes
+rights or remedies that applicable law does not allow to be excluded.
+
+By installing or using Z Code, you agree to these terms.

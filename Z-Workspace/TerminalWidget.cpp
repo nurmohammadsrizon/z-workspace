@@ -81,11 +81,11 @@ const QSet<QString> &shellBuiltins() {
         "else", "elif", "fi", "for", "do", "done", "while", "until", "case", "esac", "function", "time", "clear",
         "Get-ChildItem", "Set-Location", "Get-Location", "Write-Output", "Get-Command", "Clear-Host", "Get-Process", "Get-Content",
         "Select-String", "Where-Object", "ForEach-Object", "Start-Process", "Stop-Process", "Get-Help", "Get-Service",
-        "cls", "zworkspace", "zworkspace-help", "hash", "command", "builtin", "disown", "pushd", "popd", "dirs", "!", "{", "}"};
+        "cls", "zcode", "zcode-help", "hash", "command", "builtin", "disown", "pushd", "popd", "dirs", "!", "{", "}"};
     return set;
 }
 
-// Shell setup, sent once. The prompt is drawn by Z Workspace; bash only reports "status;cwd"
+// Shell setup, sent once. The prompt is drawn by Z Code; bash only reports "status;cwd"
 // through a private OSC escape after every command, which the parser below strips out.
 const char *kShellInit =
     "if [ -r ~/.bashrc ]; then . ~/.bashrc >/dev/null 2>&1; fi; "
@@ -96,7 +96,7 @@ const char *kShellInit =
     "alias ls='ls --color=always' ll='ls -alh --color=always' la='ls -A --color=always' "
     "grep='grep --color=always' egrep='egrep --color=always' fgrep='fgrep --color=always' "
     "diff='diff --color=always' ip='ip -color=always'; "
-    // Echo is off at the prompt (Z Workspace draws the typed command itself) and switched back on
+    // Echo is off at the prompt (Z Code draws the typed command itself) and switched back on
     // right before a command runs, so programs asking "Yes/No", passwords etc. behave normally.
     "PS0='$(stty echo 2>/dev/null)'; "
     "PROMPT_COMMAND='__ns=$?; stty -echo 2>/dev/null; printf \"\\033]7777;%s;%s\\007\" \"$__ns\" \"$PWD\"; printf \"\\033]7778;%s\\007\" \"$PATH\"'\n";
@@ -140,14 +140,14 @@ TerminalWidget::TerminalWidget(QWidget *parent) : QWidget(parent)
     connect(m_flushTimer, &QTimer::timeout, this, &TerminalWidget::flushOutput);
 
     const Theme &th = Theme::I();
-    appendText("Z WORKSPACE TERMINAL", colorFormat(th.primary, true));
+    appendText("Z CODE TERMINAL", colorFormat(th.primary, true));
 #ifdef Q_OS_WIN
     appendText("  //  LOCAL POWERSHELL SESSION  //  F10: FOCUS MODE\n", colorFormat(withAlpha(th.primary, 170)));
 #else
     appendText("  //  LOCAL BASH SESSION  //  F10: FOCUS MODE\n", colorFormat(withAlpha(th.primary, 170)));
 #endif
     appendText("Type ", baseFormat());
-    appendText("zworkspace help", colorFormat(th.accent, true));
+    appendText("zcode help", colorFormat(th.accent, true));
 #ifdef Q_OS_WIN
     appendText(" for shortcuts. PowerShell commands use your Windows PATH.\n", baseFormat());
 #else
@@ -218,7 +218,7 @@ void TerminalWidget::startShell()
     QString powershell = QStandardPaths::findExecutable("pwsh.exe");
     if (powershell.isEmpty()) powershell = QStandardPaths::findExecutable("powershell.exe");
     if (powershell.isEmpty()) {
-        appendText("ERROR: PowerShell was not found. Install PowerShell and restart Z Workspace.\n", colorFormat(kAnsi[1], true));
+        appendText("ERROR: PowerShell was not found. Install PowerShell and restart Z Code.\n", colorFormat(kAnsi[1], true));
         return;
     }
     m_shellProcess = new QProcess(this);
@@ -353,9 +353,9 @@ void TerminalWidget::submitCommand()
         emit outputProduced();
         return;
     }
-    if (trimmed == "zworkspace help" || trimmed == "zworkspace-help") {
+    if (trimmed == "zcode help" || trimmed == "zcode-help") {
         const Theme &th = Theme::I();
-        appendText("Z WORKSPACE COMMAND GUIDE\n", colorFormat(th.primary, true));
+        appendText("Z CODE COMMAND GUIDE\n", colorFormat(th.primary, true));
         QStringList rows{
             "clear / Ctrl+L|Clear the terminal display",
             "Up / Down|Browse command history",
@@ -455,7 +455,7 @@ void TerminalWidget::flushOutput()
 
 void TerminalWidget::processFinished(int exitCode)
 {
-    appendText(QString("\n[ shell ended: code %1 — restart Z Workspace for a new session ]\n").arg(exitCode),
+    appendText(QString("\n[ shell ended: code %1 — restart Z Code for a new session ]\n").arg(exitCode),
                colorFormat(kAnsi[1], true));
 }
 
@@ -662,7 +662,7 @@ void TerminalWidget::appendPrompt()
     if (user.isEmpty()) user = qEnvironmentVariable("USERNAME", "user");
     p.push_back({user, colorFormat(th.secondary, true)});
     p.push_back({"@", frame});
-    p.push_back({"zworkspace", colorFormat(th.primary, true)});
+    p.push_back({"zcode", colorFormat(th.primary, true)});
     p.push_back({"]─[", frame});
     p.push_back({shown, colorFormat(th.accent, true)});
     p.push_back({"]", frame});

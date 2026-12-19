@@ -1,4 +1,4 @@
-name: Build Windows Installer
+name: Build Z Code Production Installers
 
 on:
   push:
@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  build-windows-installer:
+  build-windows-x64:
+    name: Windows x64 installer
     runs-on: windows-2022
 
     steps:
@@ -42,10 +43,39 @@ jobs:
         working-directory: Z-Workspace
         run: .\build-windows.ps1 -QtDir "$env:QT_ROOT_DIR"
 
-      - name: Upload installer
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v7
         with:
-          name: z-workspace-windows-installer
-          path: Z-Workspace/dist/z-workspace-*-win64.exe
+          name: z-code-windows-x64-installer
+          path: Z-Workspace/dist/z-code-*-win64.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+  build-debian:
+    name: Debian x64 package
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential cmake dpkg-dev qt6-base-dev qt6-base-dev-tools libqt6opengl6-dev libgl1-mesa-dev
+
+      - name: Configure and build
+        run: |
+          cmake -S Z-Workspace -B Z-Workspace/build-linux-ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build Z-Workspace/build-linux-ci --parallel 2
+
+      - name: Create Debian package
+        run: cpack --config Z-Workspace/build-linux-ci/CPackConfig.cmake -G DEB
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v7
+        with:
+          name: z-code-debian-installer
+          path: Z-Workspace/dist/z-code_*.deb
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,17 @@
+Z CODE THIRD-PARTY NOTICES
+
+Z Code uses Qt framework components. Qt and its contributors retain all
+copyrights and other rights in Qt. Qt modules and distributions can be offered
+under different terms, including commercial and open-source licenses. The
+license applicable to each Qt component is the one supplied with that component
+and the Qt package used to build this copy of Z Code.
+
+Qt licensing information:
+https://doc.qt.io/qt-6/licensing.html
+https://doc.qt.io/qt-6/lgpl.html
+
+The proprietary Z Code license applies only to original Z Code materials. It
+does not change the terms of Qt or any other third-party component. Notices and
+license texts included with third-party components remain applicable. For
+source-code, relinking, or redistribution rights and obligations, consult the
+license for the exact component and build that you received.

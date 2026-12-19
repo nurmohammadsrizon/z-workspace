@@ -29,12 +29,12 @@
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
-#ifdef ZWORKSPACE_DEVELOPMENT_BUILD
-    setWindowTitle("Z Workspace [Development]");
+#ifdef ZCODE_DEVELOPMENT_BUILD
+    setWindowTitle("Z Code [Development]");
 #else
-    setWindowTitle("Z Workspace");
+    setWindowTitle("Z Code");
 #endif
-    setWindowIcon(QIcon(QStringLiteral(":/icons/zworkspace.png")));
+    setWindowIcon(QIcon(QStringLiteral(":/icons/zcode.png")));
     setMinimumSize(1120, 700);
     resize(1440, 900);
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
@@ -84,6 +84,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* help = new QLabel("CTRL+SHIFT+O\nOPEN PROJECT\n\nCTRL+S\nSAVE FILE", navPanel);
     help->setStyleSheet("color:rgba(0,240,255,145); font-size:9px; line-height:150%;");
     navPanel->body()->addWidget(help);
+    auto* copyright = new QLabel(QString::fromUtf8("© 2026 Nur Mohammad Srizon"), navPanel);
+    copyright->setAlignment(Qt::AlignCenter);
+    copyright->setWordWrap(true);
+    copyright->setStyleSheet("color:rgba(130,184,200,175); font-size:8px; padding-top:8px;");
+    navPanel->body()->addWidget(copyright);
     nav->addWidget(navPanel, 1);
     body->addWidget(m_navigation);
 

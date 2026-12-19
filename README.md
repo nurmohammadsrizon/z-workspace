@@ -1,127 +1,69 @@
-# Z Workspace
+# Z Code
 
-Z Workspace is a desktop development workspace with a code editor, terminal tabs, a system monitor, and utility panels. The C++ source and build scripts live in `Z-Workspace/`.
+Z Code is a desktop development environment with a code editor, terminal tabs, a system monitor, an API tester, and utility panels. The application source and build scripts are in `Z-Workspace/`.
 
-## Build from the repository root
+Copyright (C) 2026 Nur Mohammad Srizon. All rights reserved. Z Code's original code and branding are proprietary; third-party components remain under their own licenses. See [`LICENSE.txt`](Z-Workspace/LICENSE.txt) and [`THIRD_PARTY_NOTICES.txt`](Z-Workspace/THIRD_PARTY_NOTICES.txt).
 
-Open a terminal in the folder containing this README and `Z-Workspace`. All commands below use paths relative to that folder.
+## Run a Linux development build
 
-### Linux
-
-Install the build dependencies on Debian or Ubuntu
+On Debian or Ubuntu, install the build dependencies:
 
 ```bash
 sudo apt update
-sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools dpkg-dev bash
+sudo apt install build-essential cmake qt6-base-dev qt6-base-dev-tools libqt6opengl6-dev libgl1-mesa-dev
 ```
 
-Configure, compile, and run
+From the repository root, configure, compile, and launch:
 
 ```bash
 cmake -S Z-Workspace -B Z-Workspace/build-linux -DCMAKE_BUILD_TYPE=Release
-cmake --build Z-Workspace/build-linux --config Release --parallel 2
-./Z-Workspace/build-linux/zworkspace
+cmake --build Z-Workspace/build-linux --parallel 2
+./Z-Workspace/build-linux/zcode
 ```
 
-CMake uses the Qt Widgets and Network development libraries. The build uses two parallel jobs to limit memory use. Increase the number if your machine has enough RAM.
+## Build a Debian installer
 
-### Linux packages
-
-After building, create the Debian installer and tarball
+Install `dpkg-dev`, build the program, and package it:
 
 ```bash
-cpack --config Z-Workspace/build-linux/CPackConfig.cmake -G DEB
-cpack --config Z-Workspace/build-linux/CPackConfig.cmake -G TGZ
+sudo apt install dpkg-dev
+cmake -S Z-Workspace -B Z-Workspace/build-linux-ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build Z-Workspace/build-linux-ci --parallel 2
+cpack --config Z-Workspace/build-linux-ci/CPackConfig.cmake -G DEB
 ```
 
-The files appear in `Z-Workspace/dist/`. For version 2.079, install the Debian package with
+The `.deb` is written to `Z-Workspace/dist/` with its version and architecture in the name. Install it with:
 
 ```bash
-sudo apt install ./Z-Workspace/dist/z-workspace-2.079-Linux.deb
+sudo apt install ./Z-Workspace/dist/z-code_*.deb
 ```
 
-Remove the installed package with
+## Build a Windows x64 installer
 
-```bash
-sudo apt remove z-workspace
-```
+Use Windows 10/11 x64 with Visual Studio 2022 (Desktop development with C++ and Windows SDK), CMake, Qt 6 MSVC 2022 64-bit, and NSIS 3. The Qt kit must include `bin\windeployqt.exe`.
 
-To run from the tarball without a system installation
-
-```bash
-mkdir -p "$HOME/.local/opt/z-workspace"
-tar -xzf Z-Workspace/dist/z-workspace-2.079-Linux.tar.gz -C "$HOME/.local/opt/z-workspace"
-"$HOME/.local/opt/z-workspace/z-workspace-2.079-Linux/bin/zworkspace"
-```
-
-The tarball requires compatible Qt runtime libraries on the host. Substitute the version in `CMakeLists.txt` if it changes.
-
-For a direct per-user install from the build tree
-
-```bash
-cmake --install Z-Workspace/build-linux --prefix "$HOME/.local"
-"$HOME/.local/bin/zworkspace"
-```
-
-## Windows build and installer
-
-Use Windows 10 or 11 x64 with the following installed
-
-- Visual Studio 2022 with **Desktop development with C++** and the Windows SDK
-- CMake 3.16 or newer, with `cmake` and `cpack` on `PATH`
-- CMake 3.16 or newer, or the version required by your Qt kit
-- Qt 6 MSVC 2022 64-bit, including Widgets, Network, and `bin\windeployqt.exe`
-- NSIS 3, with `makensis.exe` on `PATH`
-- PowerShell
-
-From PowerShell in the repository root, run the provided script. Replace the example Qt path with your installed MSVC kit directory.
+Open PowerShell at the repository root and pass your Qt kit folder:
 
 ```powershell
 .\Z-Workspace\build-windows.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
 ```
 
-The script configures a Visual Studio x64 build, compiles Release, and creates the NSIS installer in `Z-Workspace\dist\`. List the installer with
+The installer is created under `Z-Workspace\dist\` as `z-code-<version>-win64.exe`. The package includes the Qt deployment, MSVC runtime DLLs, application icon, and license screen. Run it and use the Z Code shortcut to launch the app.
+
+For a development build with debug symbols and a separate development shortcut, run:
 
 ```powershell
-Get-ChildItem .\Z-Workspace\dist\*.exe
+.\Z-Workspace\build-windows-dev.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
 ```
 
-Run the generated installer and follow its prompts. If PowerShell blocks script execution, the following applies the policy override to this invocation only.
+## Build installers in GitHub Actions
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Z-Workspace\build-windows.ps1 -QtDir "C:\Qt\6.8.3\msvc2022_64"
-```
+`.github/workflows/windows-installer.yml` builds both the Windows x64 NSIS installer and Debian `.deb`. Push a version tag such as `v2.079`, or open **Actions → Build Z Code Production Installers → Run workflow**. Download `z-code-windows-x64-installer` and `z-code-debian-installer` from that run's artifacts.
 
-### Manual Windows commands
+## Product details
 
-To perform the same steps individually, open PowerShell in the repository root and set the Qt kit path
-
-```powershell
-$QtDir = "C:\Qt\6.8.3\msvc2022_64"
-$env:PATH = "$QtDir\bin;$env:PATH"
-cmake -S Z-Workspace -B Z-Workspace\build-windows -G "Visual Studio 17 2022" -A x64 "-DCMAKE_PREFIX_PATH=$QtDir"
-cmake --build Z-Workspace\build-windows --config Release
-cpack --config Z-Workspace\build-windows\CPackConfig.cmake -C Release -G NSIS
-```
-
-To run the compiled program from the build tree in this PowerShell session
-
-```powershell
-.\Z-Workspace\build-windows\Release\zworkspace.exe
-```
-
-Build the Windows installer on Windows. The Linux commands produce Linux packages.
-
-## Troubleshooting
-
-- If CMake cannot find `CMakeLists.txt`, run the commands from the repository root and check that `Z-Workspace/CMakeLists.txt` exists.
-- If CMake reports that a cache was created in another directory, use a fresh build directory. The copied `build` and `build-release` directories can contain paths from the original machine. The Windows script uses `Z-Workspace\build-windows`, so rename that folder first if it contains a stale cache.
-- If Qt is missing, install the Qt development kit. On Windows, pass the MSVC kit root to `-QtDir`, with `bin\windeployqt.exe` underneath it.
-- If DEB packaging cannot find `dpkg-shlibdeps`, install `dpkg-dev`.
-- If the Windows script cannot find NSIS, add the folder containing `makensis.exe` to `PATH` and reopen PowerShell.
-- Package names include the project version. Check `Z-Workspace/dist/` for the generated filename.
-
-## Rebuild
-
-Run the build command again after editing source files, then rerun the relevant CPack command to refresh the installer. The package version comes from `project(...)` in `Z-Workspace/CMakeLists.txt`.
+- Product: Z Code
+- Main developer and copyright holder: Nur Mohammad Srizon
+- License for original Z Code materials: Proprietary, all rights reserved
+- Package version: see `project(...)` in `Z-Workspace/CMakeLists.txt`
 

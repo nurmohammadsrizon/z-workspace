@@ -904,7 +904,7 @@ void CodeEditor::readLanguageServerOutput() {
             continue;
         }
         if (!method.isUndefined() && !id.isUndefined()) {
-            // clangd may ask for optional workspace configuration; Z Workspace has none.
+            // clangd may ask for optional workspace configuration; Z Code has none.
             sendLspMessage({{"jsonrpc", "2.0"}, {"id", id}, {"result", QJsonValue(QJsonValue::Null)}});
             continue;
         }

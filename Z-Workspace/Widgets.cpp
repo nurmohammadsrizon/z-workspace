@@ -249,7 +249,7 @@ void TitleBar::paintEvent(QPaintEvent*) {
     p.setFont(f);
     const QFontMetrics fm(f);
     const QPointF tp(60, height() / 2.0 + 6);
-    const QString a = "Z ", b = "", c = "Workspace";
+    const QString a = "Z ", b = "", c = "Code";
     auto drawTitle = [&](QPointF pos, const QColor& ca, const QColor& cb, const QColor& cc) {
         p.setPen(ca); p.drawText(pos, a);
         pos.rx() += fm.horizontalAdvance(a);
