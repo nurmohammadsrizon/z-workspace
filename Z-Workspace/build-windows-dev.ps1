@@ -38,4 +38,27 @@ $distDir = Join-Path $projectDir "dist-dev"
 New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 $archive = Join-Path $distDir "z-workspace-dev-win64.zip"
 Compress-Archive -Path (Join-Path $packageDir "*") -DestinationPath $archive -Force
-Write-Host "Development build created at '$archive'."
+
+$nsisDir = Join-Path ${env:ProgramFiles(x86)} "NSIS"
+if (Test-Path -LiteralPath (Join-Path $nsisDir "makensis.exe")) {
+    $env:PATH = "$nsisDir;$env:PATH"
+}
+$makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+if (-not $makensis) {
+    throw "NSIS (makensis.exe) is required to create the Windows development installer. Install NSIS and add it to PATH."
+}
+$installerScript = Join-Path $projectDir "installer-dev.nsi"
+if (-not (Test-Path -LiteralPath $installerScript)) {
+    throw "Development installer definition was not found at '$installerScript'."
+}
+Push-Location $projectDir
+try {
+    & $makensis.Source $installerScript
+    $nsisExitCode = $LASTEXITCODE
+} finally {
+    Pop-Location
+}
+if ($nsisExitCode -ne 0) { exit $nsisExitCode }
+
+Write-Host "Development portable build created at '$archive'."
+Write-Host "Development Windows installer created at '$distDir\z-workspace-dev-setup-win64.exe'."

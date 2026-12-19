@@ -1,4 +1,4 @@
-name: Build Windows Development App
+name: Build Windows Development App and Installer
 
 on:
   push:
@@ -28,6 +28,17 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
 
+      - name: Install NSIS when missing
+        shell: pwsh
+        run: |
+          $nsisExe = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path -LiteralPath $nsisExe)) {
+            choco install nsis --yes --no-progress
+          }
+          if (-not (Test-Path -LiteralPath $nsisExe)) {
+            throw "NSIS was not found at $nsisExe after installation."
+          }
+
       - name: Build and package Debug app
         shell: pwsh
         working-directory: Z-Workspace
@@ -38,5 +49,13 @@ jobs:
         with:
           name: z-workspace-windows-development
           path: Z-Workspace/build-windows-dev/package
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Windows development installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: z-workspace-windows-development-installer
+          path: Z-Workspace/dist-dev/z-workspace-dev-setup-win64.exe
           if-no-files-found: error
           retention-days: 14
