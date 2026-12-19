@@ -126,8 +126,10 @@ QStringList cIncludePaths(const QString& projectDir) {
     };
 
     const QStringList envVars{"INCLUDE", "CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH"};
-    for (const QString& name : envVars)
-        for (const QString& path : qEnvironmentVariable(name).split(QDir::listSeparator(), Qt::SkipEmptyParts)) addPath(path);
+    for (const QString& name : envVars) {
+        const QByteArray envName = name.toLatin1();
+        for (const QString& path : qEnvironmentVariable(envName.constData()).split(QDir::listSeparator(), Qt::SkipEmptyParts)) addPath(path);
+    }
 
     for (const QString& prefix : qEnvironmentVariable("CMAKE_PREFIX_PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts)) {
         addPath(prefix + "/include");
