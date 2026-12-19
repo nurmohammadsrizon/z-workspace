@@ -29,8 +29,101 @@
 #include <QTextCursor>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSyntaxHighlighter>
+#include <QTextCharFormat>
 
 #include <algorithm>
+
+class CodeEditorHighlighter final : public QSyntaxHighlighter {
+public:
+    explicit CodeEditorHighlighter(QTextDocument* document) : QSyntaxHighlighter(document) { setLanguage(QString()); }
+
+    void setLanguage(const QString& suffix) {
+        m_suffix = suffix.toLower();
+        m_html = QStringList{"html", "htm", "xhtml", "xml"}.contains(m_suffix);
+        m_css = QStringList{"css", "scss", "sass", "less"}.contains(m_suffix);
+        rehighlight();
+    }
+
+protected:
+    void highlightBlock(const QString& text) override {
+        const auto apply = [&](const QString& pattern, const QColor& color, bool bold = false, bool italic = false) {
+            QRegularExpression expression(pattern);
+            auto it = expression.globalMatch(text);
+            QTextCharFormat format;
+            format.setForeground(color);
+            if (bold) format.setFontWeight(QFont::DemiBold);
+            if (italic) format.setFontItalic(true);
+            while (it.hasNext()) {
+                const auto match = it.next();
+                setFormat(match.capturedStart(), match.capturedLength(), format);
+            }
+        };
+        const QColor pink("#ff6bac"), cyan("#61dafb"), purple("#b388ff"), mint("#a8ff60"), yellow("#f9f871"),
+                     orange("#ffb86b"), muted("#6b8797");
+
+        if (m_html) {
+            apply("<\\/?[A-Za-z][\\w:.-]*", pink, true);
+            apply("\\b[A-Za-z_:][-A-Za-z0-9_:.]*(?=\\s*=)", purple);
+            apply("&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);", yellow);
+            apply("\\b(?:doctype|DOCTYPE)\\b", cyan, true);
+        } else if (m_css) {
+            apply("@[A-Za-z-]+", pink, true);
+            apply("[.#][A-Za-z_][\\w-]*", cyan);
+            apply("(?<![-\\w])[-A-Za-z_][\\w-]*(?=\\s*:)", purple, true);
+            apply("#[0-9A-Fa-f]{3,8}\\b|\\b(?:rgb|rgba|hsl|hsla)\\b", yellow);
+            apply("!important\\b", pink, true);
+            apply("--[\\w-]+", cyan);
+        } else {
+            apply("\\b(class|struct|enum|public|private|protected|return|if|else|for|while|new|delete|const|static|void|int|float|double|bool|auto|using|namespace|import|from|def|function|let|var|async|await|true|false|null|None|this|self|export|default|extends|interface|type|as|switch|case|break|continue|try|catch|throw|class)\\b", cyan, true);
+            apply("\\b[0-9]+(?:\\.[0-9]+)?(?:px|em|rem|vh|vw|%)?\\b", yellow);
+            apply("\\b[A-Za-z_$][A-Za-z0-9_$]*(?=\\s*\\()", orange);
+            if (m_suffix == "js" || m_suffix == "mjs" || m_suffix == "cjs" || m_suffix == "ts" || m_suffix == "tsx" || m_suffix == "jsx")
+                apply("\\b(?:export|require|module|exports|async|await)\\b", pink, true);
+        }
+
+        // Strings and comments are applied after identifiers so they keep their own color.
+        apply("\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'|`(?:\\\\.|[^`])*`", mint);
+        if (m_html) {
+            apply("<!--.*?(?:-->|$)", muted, false, true);
+            setCurrentBlockState(0);
+            int start = previousBlockState() == 2 ? 0 : text.indexOf("<!--");
+            while (start >= 0) {
+                const int end = text.indexOf("-->", start + (previousBlockState() == 2 && start == 0 ? 0 : 4));
+                const int length = end < 0 ? text.size() - start : end - start + 3;
+                setFormat(start, length, commentFormat());
+                if (end < 0) { setCurrentBlockState(2); break; }
+                start = text.indexOf("<!--", start + length);
+            }
+            return;
+        }
+        if (m_suffix == "py" || m_suffix == "pyw" || m_suffix == "pyi") apply("#[^\\n]*", muted, false, true);
+        else if (m_css) apply("//[^\\n]*|/\\*.*?\\*/", muted, false, true);
+        else apply("//[^\\n]*", muted, false, true);
+
+        setCurrentBlockState(0);
+        if (m_css || !QStringList{"py", "pyw", "pyi", "sh", "bash", "zsh", "yml", "yaml", "toml"}.contains(m_suffix)) {
+            const int start = previousBlockState() == 1 ? 0 : text.indexOf("/*");
+            if (start >= 0) {
+                const int end = text.indexOf("*/", start + (previousBlockState() == 1 ? 0 : 2));
+                const int length = end < 0 ? text.size() - start : end - start + 2;
+                setFormat(start, length, commentFormat());
+                if (end < 0) setCurrentBlockState(1);
+            }
+        }
+    }
+
+private:
+    QTextCharFormat commentFormat() const {
+        QTextCharFormat format;
+        format.setForeground(QColor("#6b8797"));
+        format.setFontItalic(true);
+        return format;
+    }
+    QString m_suffix;
+    bool m_html = false;
+    bool m_css = false;
+};
 
 namespace {
 class LineGutter final : public QWidget {
@@ -54,7 +147,7 @@ QChar closerFor(QChar open) {
     }
 }
 
-enum { KindRole = Qt::UserRole + 2, DetailRole = Qt::UserRole + 3 };
+enum { KindRole = Qt::UserRole + 2, DetailRole = Qt::UserRole + 3, InsertTextRole = Qt::UserRole + 4 };
 
 // Popup row: colored kind badge, name, and the signature on the right (VS Code style).
 class CompletionDelegate final : public QStyledItemDelegate {
@@ -74,6 +167,11 @@ public:
         else if (kind == "class") { badgeColor = QColor("#f9f871"); badge = "C"; }
         else if (kind == "module") { badgeColor = QColor("#39ff14"); badge = "M"; }
         else if (kind == "keyword") { badgeColor = QColor("#b388ff"); badge = "K"; }
+        else if (kind == "tag") { badgeColor = QColor("#ff6bac"); badge = "<>"; }
+        else if (kind == "attribute") { badgeColor = QColor("#b388ff"); badge = "a"; }
+        else if (kind == "class" || kind == "id") { badgeColor = QColor("#61dafb"); badge = kind == "id" ? "#" : "."; }
+        else if (kind == "property" || kind == "value") { badgeColor = QColor("#f9f871"); badge = "css"; }
+        else if (kind == "snippet") { badgeColor = QColor("#39ff14"); badge = "{}"; }
         const QRect r = opt.rect.adjusted(6, 0, -8, 0);
         QFont f = opt.font;
         p->setFont(f);
@@ -104,6 +202,7 @@ bool isOpener(QChar c) { return c == '(' || c == '[' || c == '{'; }
 } // namespace
 
 CodeEditor::CodeEditor(QWidget* parent) : QPlainTextEdit(parent) {
+    m_highlighter = new CodeEditorHighlighter(document());
     m_gutter = new LineGutter(this);
     setLineWrapMode(QPlainTextEdit::NoWrap);
     setTabChangesFocus(false);
@@ -204,6 +303,7 @@ void CodeEditor::configureForSuffix(const QString& rawSuffix) {
     if (hashComment.contains(suffix)) m_comment = QStringLiteral("#");
     else if (suffix == "lua" || suffix == "sql") m_comment = QStringLiteral("--");
     else m_comment = QStringLiteral("//");
+    if (m_highlighter) m_highlighter->setLanguage(suffix);
     setTabStopDistance(fontMetrics().horizontalAdvance(QLatin1Char(' ')) * 4);
 }
 
@@ -596,7 +696,7 @@ void CodeEditor::keyPressEvent(QKeyEvent* event) {
     editKey(event);
 
     const QString text = event->text();
-    const bool typed = !text.isEmpty() && (text.front().isLetterOrNumber() || text == "_" || text == "$" || text == "." || text == ">" || text == ":");
+    const bool typed = !text.isEmpty() && (text.front().isLetterOrNumber() || text == "_" || text == "$" || text == "." || text == "#" || text == "<" || text == ">" || text == ":");
     if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier)) { hideCompletion(); return; }
     if (typed || (event->key() == Qt::Key_Backspace && m_completer->popup()->isVisible())) triggerCompletion(false);
     else if (!text.isEmpty() || event->key() == Qt::Key_Left || event->key() == Qt::Key_Right || event->key() == Qt::Key_Home || event->key() == Qt::Key_End) hideCompletion();
@@ -939,6 +1039,7 @@ void CodeEditor::showCompletionItems(const QVector<CodeSymbol>& sourceItems, con
         auto* item = new QStandardItem(symbol.name);
         item->setData(symbol.kind, KindRole);
         item->setData(symbol.detail, DetailRole);
+        item->setData(symbol.insertText, InsertTextRole);
         m_model->appendRow(item);
         if (++count > 2000) break;
     }
@@ -966,12 +1067,64 @@ void CodeEditor::triggerCompletion(bool manual) {
     while (start > 0 && (line[start - 1].isLetterOrNumber() || line[start - 1] == '_' || line[start - 1] == '$')) --start;
     const QString prefix = line.mid(start, col - start);
 
+    const CodeIntel::Lang lang = m_intel.lang();
+    const bool html = lang == CodeIntel::Lang::Html;
+    const bool css = lang == CodeIntel::Lang::Css;
+    const bool markup = html || css;
+
     QString op;
     if (start >= 1 && line[start - 1] == '.') op = ".";
+    else if (start >= 1 && line[start - 1] == '#') op = "#";
     else if (start >= 2 && line.mid(start - 2, 2) == "->") op = "->";
     else if (start >= 2 && line.mid(start - 2, 2) == "::") op = "::";
-    if (inCommentOrString(line.left(start))) { hideCompletion(); return; }
+    const QString before = line.left(col);
+    const bool htmlClassValue = html && QRegularExpression("\\bclass\\s*=\\s*['\"][^'\"]*$", QRegularExpression::CaseInsensitiveOption).match(before).hasMatch();
+    const bool htmlIdValue = html && QRegularExpression("\\bid\\s*=\\s*['\"][^'\"]*$", QRegularExpression::CaseInsensitiveOption).match(before).hasMatch();
+    const bool markupComment = (html && before.lastIndexOf("<!--") > before.lastIndexOf("-->")) ||
+                               (css && before.lastIndexOf("/*") > before.lastIndexOf("*/"));
+    if (markupComment || (inCommentOrString(line.left(start)) && !htmlClassValue && !htmlIdValue)) { hideCompletion(); return; }
     if (!prefix.isEmpty() && prefix.front().isDigit()) { hideCompletion(); return; }
+
+    if (markup) {
+        if (m_intel.isStale()) m_intel.reindex(toPlainText());
+        QVector<CodeSymbol> items;
+        QString context;
+        if (html) {
+            const int openTag = before.lastIndexOf('<');
+            const int closeTag = before.lastIndexOf('>');
+            const bool insideTag = openTag > closeTag;
+            if (htmlClassValue) context = "class";
+            else if (htmlIdValue) context = "id";
+            else if (insideTag && QRegularExpression("<\\s*[A-Za-z][\\w:-]*\\s+[^>]*$").match(before).hasMatch()) context = "attribute";
+            else if (insideTag && QRegularExpression("<\\s*/?\\s*[A-Za-z_:-]*$").match(before).hasMatch()) context = "tag";
+        } else {
+            const int lastOpen = before.lastIndexOf('{');
+            const int lastClose = before.lastIndexOf('}');
+            const int lastColon = before.lastIndexOf(':');
+            const int lastSemi = before.lastIndexOf(';');
+            const bool inRule = lastOpen > lastClose;
+            if (op == ".") context = "class";
+            else if (op == "#") context = "id";
+            else if (inRule && lastColon > lastSemi && lastColon > lastOpen) context = "value";
+            else if (inRule) context = "property";
+        }
+
+        if (context == "class" || context == "id") {
+            items = m_intel.generalCompletions();
+            const QString expected = context;
+            items.erase(std::remove_if(items.begin(), items.end(), [&](const CodeSymbol& s) { return s.kind != expected; }), items.end());
+        } else if (context == "tag" || context == "attribute" || context == "property" || context == "value") {
+            items = m_intel.generalCompletions();
+            const QString expected = context;
+            items.erase(std::remove_if(items.begin(), items.end(), [&](const CodeSymbol& s) { return s.kind != expected; }), items.end());
+        } else {
+            items = m_intel.snippetCompletions();
+        }
+        const bool matchingContext = !context.isEmpty();
+        if (!manual && !matchingContext && prefix.size() < 2) { hideCompletion(); return; }
+        showCompletionItems(items, prefix, manual, matchingContext || op == "." || op == "#");
+        return;
+    }
 
     if (m_intel.lang() == CodeIntel::Lang::Cpp || m_intel.lang() == CodeIntel::Lang::C || m_intel.lang() == CodeIntel::Lang::Python) {
         m_lspPrefix = prefix;
@@ -1053,9 +1206,25 @@ void CodeEditor::insertCompletion(const QModelIndex& index) {
     const QString name = index.data(Qt::DisplayRole).toString();
     const QString kind = index.data(KindRole).toString();
     const QString detail = index.data(DetailRole).toString();
+    const QString insertText = index.data(InsertTextRole).toString();
     QTextCursor tc = textCursor();
     tc.beginEditBlock();
     tc.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, m_completer->completionPrefix().size());
+    if (!insertText.isEmpty()) {
+        QString expanded = insertText;
+        int cursorOffset = expanded.indexOf("$1");
+        if (cursorOffset < 0) cursorOffset = expanded.indexOf("$0");
+        if (cursorOffset < 0) cursorOffset = expanded.size();
+        expanded.remove(QRegularExpression("\\$[0-9]"));
+        // Account for placeholder markers removed before the selected caret.
+        const QString beforeCaret = insertText.left(cursorOffset).remove(QRegularExpression("\\$[0-9]"));
+        tc.insertText(expanded);
+        tc.setPosition(tc.position() - expanded.size() + beforeCaret.size());
+        tc.endEditBlock();
+        setTextCursor(tc);
+        hideCompletion();
+        return;
+    }
     tc.insertText(name);
     if ((kind == "method" || kind == "function") && charAt(tc.position()) != '(') {
         const bool hasParams = !detail.contains(name + "()");

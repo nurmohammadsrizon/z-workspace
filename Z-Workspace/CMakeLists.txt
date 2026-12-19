@@ -17,6 +17,9 @@ set(CMAKE_AUTORCC ON)
 
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
+if(QT_VERSION_MAJOR EQUAL 6)
+    find_package(Qt6 REQUIRED COMPONENTS OpenGLWidgets)
+endif()
 
 add_executable(zworkspace
     resources.qrc
@@ -39,6 +42,9 @@ target_link_libraries(zworkspace PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Network
 )
+if(QT_VERSION_MAJOR EQUAL 6)
+    target_link_libraries(zworkspace PRIVATE Qt6::OpenGLWidgets)
+endif()
 
 if(WIN32)
     # Start as a GUI application instead of opening a console window alongside it.

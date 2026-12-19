@@ -8,12 +8,15 @@
 #include <QRadialGradient>
 #include <QRandomGenerator>
 #include <QRegion>
+#include <QSurfaceFormat>
 #include <algorithm>
 #include <cmath>
 
 // ───────────────────────────── MatrixRain ─────────────────────────────
 
-MatrixRain::MatrixRain(QWidget* parent) : QWidget(parent) {
+MatrixRain::MatrixRain(QWidget* parent) : QOpenGLWidget(parent) {
+    // The widget receives partial updates around the opaque foreground panels.
+    setUpdateBehavior(QOpenGLWidget::PartialUpdate);
     m_font = QFont("Cascadia Mono");
     m_font.setStyleHint(QFont::Monospace, QFont::PreferAntialias);
     m_font.setPixelSize(15);
@@ -53,7 +56,10 @@ void MatrixRain::rebuild() {
     for (auto& c : m_cols) respawn(c, true);
 }
 
-void MatrixRain::resizeEvent(QResizeEvent*) { rebuild(); }
+void MatrixRain::resizeEvent(QResizeEvent* event) {
+    QOpenGLWidget::resizeEvent(event);
+    rebuild();
+}
 
 void MatrixRain::tick() {
     ++m_frame;
@@ -136,9 +142,15 @@ void MatrixRain::paintEvent(QPaintEvent*) {
 
 // ───────────────────────────── CrtOverlay ─────────────────────────────
 
-CrtOverlay::CrtOverlay(QWidget* parent) : QWidget(parent) {
+CrtOverlay::CrtOverlay(QWidget* parent) : QOpenGLWidget(parent) {
+    QSurfaceFormat glFormat = format();
+    glFormat.setAlphaBufferSize(8);
+    setFormat(glFormat);
+    // This layer is intentionally the topmost transparent overlay in MainWindow.
+    setAttribute(Qt::WA_AlwaysStackOnTop);
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setAttribute(Qt::WA_NoSystemBackground);
+    setUpdateBehavior(QOpenGLWidget::PartialUpdate);
     connect(&m_timer, &QTimer::timeout, this, [this] { tick(); });
     m_timer.start(50);
     rebuild();
@@ -159,7 +171,11 @@ void CrtOverlay::triggerGlitch(int ms) {
     m_flash = 90;
 }
 
-void CrtOverlay::resizeEvent(QResizeEvent*) { rebuild(); m_fullDirty = true; }
+void CrtOverlay::resizeEvent(QResizeEvent* event) {
+    QOpenGLWidget::resizeEvent(event);
+    rebuild();
+    m_fullDirty = true;
+}
 
 void CrtOverlay::rebuild() {
     QImage scan(1, 3, QImage::Format_ARGB32_Premultiplied);
@@ -216,9 +232,13 @@ void CrtOverlay::tick() {
     m_lastSweep = m_sweep;
 }
 
-void CrtOverlay::paintEvent(QPaintEvent*) {
-    if (!m_on) return;
+void CrtOverlay::paintEvent(QPaintEvent* event) {
     QPainter p(this);
+    // Preserve alpha so the panels and editor beneath this overlay remain visible.
+    p.setCompositionMode(QPainter::CompositionMode_Source);
+    p.fillRect(event->rect(), Qt::transparent);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+    if (!m_on) return;
     const Theme& th = Theme::I();
 
     p.drawTiledPixmap(rect(), m_scan);

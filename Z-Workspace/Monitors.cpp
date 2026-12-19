@@ -78,7 +78,7 @@ void drawGraph(QPainter& p, const QRectF& r, const QVector<float>& h, const QCol
 
 // ───────────────────────────── SysMonitor ─────────────────────────────
 
-SysMonitor::SysMonitor(QWidget* parent) : QWidget(parent) {
+SysMonitor::SysMonitor(QWidget* parent) : QOpenGLWidget(parent) {
     m_frameTimer.setInterval(66);
     m_sampleTimer.setInterval(1000);
     connect(&m_frameTimer, &QTimer::timeout, this, [this] { frame(); });
@@ -89,13 +89,13 @@ SysMonitor::SysMonitor(QWidget* parent) : QWidget(parent) {
 }
 
 void SysMonitor::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
+    QOpenGLWidget::showEvent(event);
     setActive(true);
 }
 
 void SysMonitor::hideEvent(QHideEvent* event) {
     setActive(false);
-    QWidget::hideEvent(event);
+    QOpenGLWidget::hideEvent(event);
 }
 
 void SysMonitor::setActive(bool active) {
@@ -330,6 +330,7 @@ void SysMonitor::frame() {
 
 void SysMonitor::paintEvent(QPaintEvent*) {
     QPainter p(this);
+    p.fillRect(rect(), QColor(3, 8, 22));
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
     const int W = width(), H = height();
@@ -400,7 +401,7 @@ void SysMonitor::paintEvent(QPaintEvent*) {
 
 // ───────────────────────────── RadarWidget ─────────────────────────────
 
-RadarWidget::RadarWidget(QWidget* parent) : QWidget(parent) {
+RadarWidget::RadarWidget(QWidget* parent) : QOpenGLWidget(parent) {
     m_lastPing.start();
     for (int i = 0; i < 4; ++i) addBlip();
     connect(&m_timer, &QTimer::timeout, this, [this] { tick(); });
@@ -448,6 +449,7 @@ void RadarWidget::tick() {
 
 void RadarWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
+    p.fillRect(rect(), QColor(3, 8, 22));
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
 

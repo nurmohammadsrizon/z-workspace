@@ -1,11 +1,11 @@
 #pragma once
+#include <QOpenGLWidget>
 #include <QPixmap>
 #include <QTimer>
 #include <QVector>
-#include <QWidget>
 
-// Animated backdrop: gradient, synthwave grid floor, katakana/hex digital rain, neon window border.
-class MatrixRain : public QWidget {
+// GPU-backed animated backdrop: gradient, synthwave grid, digital rain and neon border.
+class MatrixRain : public QOpenGLWidget {
     Q_OBJECT
 public:
     explicit MatrixRain(QWidget* parent = nullptr);
@@ -37,8 +37,8 @@ private:
     QRect m_quiet;
 };
 
-// Full-window CRT post effect: scanlines, vignette, rolling bar, flicker and glitch bars.
-class CrtOverlay : public QWidget {
+// GPU-backed transparent post effect: scanlines, vignette, rolling bar and glitches.
+class CrtOverlay : public QOpenGLWidget {
     Q_OBJECT
 public:
     explicit CrtOverlay(QWidget* parent);

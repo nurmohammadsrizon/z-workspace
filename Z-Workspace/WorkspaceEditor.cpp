@@ -20,8 +20,6 @@
 #include <QSplitter>
 #include <QStandardItemModel>
 #include <QSettings>
-#include <QRegularExpression>
-#include <QSyntaxHighlighter>
 #include <QTabWidget>
 #include <QTextDocument>
 #include <QTreeView>
@@ -29,33 +27,6 @@
 
 namespace {
 enum { PathRole = Qt::UserRole + 30 };
-
-class WorkspaceHighlighter final : public QSyntaxHighlighter {
-public:
-    explicit WorkspaceHighlighter(QTextDocument* document) : QSyntaxHighlighter(document) {
-        const QVector<QPair<QString, QColor>> rules{
-            {"\\b(class|struct|enum|public|private|protected|return|if|else|for|while|new|delete|const|static|void|int|float|double|bool|auto|using|namespace|import|from|def|function|let|var|async|await|true|false|null|None)\\b", QColor("#61dafb")},
-            {"\\b[0-9]+(?:\\.[0-9]+)?\\b", QColor("#f9f871")},
-            {"\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'", QColor("#a8ff60")},
-            {"\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()", QColor("#ffb86b")},
-            {"//[^\\n]*|#[^\\n]*", QColor("#6b8797")}
-        };
-        for (const auto& rule : rules) {
-            QTextCharFormat format;
-            format.setForeground(rule.second);
-            m_rules.push_back({QRegularExpression(rule.first), format});
-        }
-    }
-protected:
-    void highlightBlock(const QString& text) override {
-        for (const auto& rule : m_rules) {
-            auto it = rule.first.globalMatch(text);
-            while (it.hasNext()) { const auto m = it.next(); setFormat(m.capturedStart(), m.capturedLength(), rule.second); }
-        }
-    }
-private:
-    QVector<QPair<QRegularExpression, QTextCharFormat>> m_rules;
-};
 
 CodeEditor* editorFor(QWidget* tab) { return tab ? tab->findChild<CodeEditor*>() : nullptr; }
 }
@@ -259,7 +230,6 @@ void WorkspaceEditor::openFile(const QString& rawPath) {
     editor->setPlainText(QString::fromUtf8(bytes));
     editor->setFilePath(path);
     editor->document()->setModified(false);
-    new WorkspaceHighlighter(editor->document());
     editor->setProperty("filePath", path);
     auto* page = new QWidget(this);
     auto* pageLayout = new QVBoxLayout(page);

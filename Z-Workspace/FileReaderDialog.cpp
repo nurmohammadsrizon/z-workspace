@@ -19,73 +19,10 @@
 #include <QPlainTextEdit>
 #include <QPropertyAnimation>
 #include <QPushButton>
-#include <QRegularExpression>
-#include <QSyntaxHighlighter>
 #include <QShortcut>
-#include <QTextCharFormat>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <cmath>
-
-namespace {
-class NeonHighlighter final : public QSyntaxHighlighter {
-public:
-    NeonHighlighter(QTextDocument* document, const QString& suffix) : QSyntaxHighlighter(document) {
-        const bool markup = QStringList({"html", "htm", "xml", "json", "css", "md"}).contains(suffix.toLower());
-        add("\\b(class|struct|public|private|protected|return|if|else|for|while|switch|case|break|continue|new|delete|const|static|void|int|float|double|bool|auto|using|namespace|import|from|def|lambda|async|await|function|let|var|const|true|false|null|None)\\b", QColor("#00f0ff"), true);
-        add("\\b[0-9]+(?:\\.[0-9]+)?\\b", QColor("#f9f871"));
-        add("\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'", QColor("#a8ff60"));
-        add("\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()", QColor("#ffb86b"));
-        add("^\\s*#\\s*(include|define|ifn?def|endif|pragma|if|else|elif)\\b[^\\n]*", QColor("#ff6bac"));
-        m_comment.setForeground(QColor("#6b8797"));
-        m_comment.setFontItalic(true);
-        m_blockComments = !QStringList({"py", "sh", "bash", "zsh", "yml", "yaml", "toml", "txt"}).contains(suffix.toLower());
-        if (markup) {
-            add("</?[-a-zA-Z0-9_:.]+", QColor("#ff6bac"), true);
-            add("\\b[-a-zA-Z_:][-a-zA-Z0-9_:.]*(?=\\s*=)", QColor("#b388ff"));
-        }
-        // Comments last so they win over keywords, calls and strings inside them.
-        if (m_blockComments) add("//[^\\n]*", QColor("#6b8797"), false, true);
-        else add("(^|\\s)#[^\\n]*", QColor("#6b8797"), false, true);
-    }
-
-protected:
-    void highlightBlock(const QString& text) override {
-        for (const Rule& rule : m_rules) {
-            auto match = rule.expression.globalMatch(text);
-            while (match.hasNext()) {
-                const auto found = match.next();
-                setFormat(found.capturedStart(), found.capturedLength(), rule.format);
-            }
-        }
-        // Multi-line /* ... */ comments.
-        setCurrentBlockState(0);
-        if (!m_blockComments) return;
-        int start = previousBlockState() == 1 ? 0 : text.indexOf("/*");
-        while (start >= 0) {
-            const int end = text.indexOf("*/", start + (previousBlockState() == 1 && start == 0 ? 0 : 2));
-            int length;
-            if (end < 0) { setCurrentBlockState(1); length = text.length() - start; }
-            else length = end - start + 2;
-            setFormat(start, length, m_comment);
-            start = text.indexOf("/*", start + length);
-        }
-    }
-
-private:
-    struct Rule { QRegularExpression expression; QTextCharFormat format; };
-    QVector<Rule> m_rules;
-    QTextCharFormat m_comment;
-    bool m_blockComments = true;
-    void add(const QString& pattern, const QColor& color, bool bold = false, bool italic = false) {
-        QTextCharFormat format;
-        format.setForeground(color);
-        format.setFontWeight(bold ? QFont::Bold : QFont::Normal);
-        format.setFontItalic(italic);
-        m_rules.push_back({QRegularExpression(pattern), format});
-    }
-};
-}
 
 bool FileReaderDialog::canReadAsText(const QString& path) {
     QFile file(path);
@@ -137,7 +74,6 @@ FileReaderDialog::FileReaderDialog(const QString& path, QWidget* parent) : QDial
     QFile file(path);
     if (file.open(QIODevice::ReadOnly)) m_editor->setPlainText(QString::fromUtf8(file.readAll()));
     m_editor->document()->setModified(false);
-    new NeonHighlighter(m_editor->document(), QFileInfo(path).suffix());
     m_editor->setFilePath(path);  // enables class/member suggestions for this file and its includes/imports
     connect(m_editor, &CodeEditor::zoomChanged, this, [this](int percent) {
         m_zoom->setText(QString("ZOOM %1%").arg(percent));

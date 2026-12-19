@@ -12,14 +12,15 @@ struct CodeSymbol {
     QString kind;
     QString detail;  // signature shown in the popup
     QString type;    // field type / return type, used to follow chains like a.b().c
+    QString insertText; // Optional snippet body inserted when this completion is accepted.
 };
 
-// Lightweight, dependency-free code indexer for C, C++, Java, Python and JavaScript/TypeScript.
-// It parses the open file plus the local files it #includes / imports (recursively), and knows a
-// small set of standard-library types, so "obj." can list the members of obj's class.
+// Lightweight, dependency-free code indexer for C/C++, Java, Python, JavaScript/TypeScript,
+// HTML and CSS. It follows project imports and inspects installed package declarations where
+// available, so member and markup completions work without a language server.
 class CodeIntel {
 public:
-    enum class Lang { Unknown, C, Cpp, Java, Python, JavaScript };
+    enum class Lang { Unknown, C, Cpp, Java, Python, JavaScript, Html, Css };
 
     static Lang langForSuffix(const QString& suffix);
     void setFile(const QString& path);
@@ -32,6 +33,7 @@ public:
     // expr: the text before the operator, e.g. "obj", "this", "a.getB()"; op: ".", "->" or "::"
     QVector<CodeSymbol> memberCompletions(const QString& expr, int cursorPos) const;
     QVector<CodeSymbol> generalCompletions() const;
+    QVector<CodeSymbol> snippetCompletions() const;
 
 private:
     struct ClassInfo {
@@ -55,6 +57,7 @@ private:
     void parseCLike(const QString& raw, const QString& clean, const QString& dir, Lang lang, FileIndex& out) const;
     void parsePython(const QString& raw, const QString& clean, const QString& dir, FileIndex& out) const;
     void parseJs(const QString& raw, const QString& clean, const QString& dir, FileIndex& out) const;
+    void parseHtmlCss(const QString& raw, const QString& dir, Lang lang, FileIndex& out) const;
     const FileIndex* indexFile(const QString& path) const;
 
     const ClassInfo* findClass(const QString& type) const;

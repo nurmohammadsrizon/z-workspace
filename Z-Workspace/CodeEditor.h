@@ -10,6 +10,7 @@ class QTimer;
 class QModelIndex;
 class QProcess;
 class QJsonObject;
+class CodeEditorHighlighter;
 
 class QPaintEvent;
 class QResizeEvent;
@@ -85,6 +86,7 @@ private:
     QString m_indent = QStringLiteral("    ");
     QString m_comment = QStringLiteral("//");
     CodeIntel m_intel;
+    CodeEditorHighlighter* m_highlighter = nullptr;
     QCompleter* m_completer = nullptr;
     QStandardItemModel* m_model = nullptr;
     QTimer* m_reindex = nullptr;

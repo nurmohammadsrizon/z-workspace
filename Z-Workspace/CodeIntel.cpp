@@ -7,6 +7,10 @@
 #include <QSet>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 
 #include <algorithm>
 #include <functional>
@@ -263,6 +267,8 @@ CodeIntel::Lang CodeIntel::langForSuffix(const QString& raw) {
     if (s == "java") return Lang::Java;
     if (s == "py" || s == "pyw" || s == "pyi") return Lang::Python;
     if (QStringList{"js", "mjs", "cjs", "jsx", "ts", "tsx"}.contains(s)) return Lang::JavaScript;
+    if (QStringList{"html", "htm", "xhtml"}.contains(s)) return Lang::Html;
+    if (QStringList{"css", "scss", "sass", "less"}.contains(s)) return Lang::Css;
     return Lang::Unknown;
 }
 
@@ -367,6 +373,7 @@ CodeIntel::FileIndex CodeIntel::parse(const QString& text, const QString& dir, L
     if (isCLike(lang)) parseCLike(text, clean, dir, lang, out);
     else if (lang == Lang::Python) parsePython(text, clean, dir, out);
     else if (lang == Lang::JavaScript) parseJs(text, clean, dir, out);
+    else if (lang == Lang::Html || lang == Lang::Css) parseHtmlCss(text, dir, lang, out);
     return out;
 }
 
@@ -572,6 +579,21 @@ void CodeIntel::parsePython(const QString& raw, const QString& clean, const QStr
             roots << d.absolutePath();
         } else {
             roots << base;
+            // Prefer the workspace's own virtual environment, since that is the
+            // interpreter most likely used to run the project.
+            QDir ancestor(base);
+            for (int depth = 0; depth < 12; ++depth) {
+                for (const QString& envName : {QStringLiteral(".venv"), QStringLiteral("venv")}) {
+                    const QString env = ancestor.absoluteFilePath(envName);
+                    roots << env + "/Lib/site-packages";
+                    roots << env + "/lib/site-packages";
+                    const QDir lib(env + "/lib");
+                    for (const QString& version : lib.entryList({"python*"}, QDir::Dirs | QDir::NoDotAndDotDot))
+                        roots << lib.absoluteFilePath(version + "/site-packages");
+                }
+                const QString parent = ancestor.absolutePath();
+                if (!ancestor.cdUp() || ancestor.absolutePath() == parent) break;
+            }
             roots << pythonImportPaths();
         }
         for (const QString& root : roots) {
@@ -710,12 +732,94 @@ void CodeIntel::parsePython(const QString& raw, const QString& clean, const QStr
 // ───────────────────────── JavaScript / TypeScript ─────────────────────────
 
 void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString& dir, FileIndex& out) const {
+    auto fileForBase = [](const QString& base) -> QString {
+        const QStringList candidates{base, base + ".d.ts", base + ".ts", base + ".tsx", base + ".js", base + ".mjs",
+                                     base + ".cjs", base + ".jsx", base + "/index.d.ts", base + "/index.ts",
+                                     base + "/index.js", base + "/index.mjs", base + "/index.cjs"};
+        for (const QString& candidate : candidates)
+            if (QFileInfo(candidate).isFile()) return QFileInfo(candidate).absoluteFilePath();
+        return {};
+    };
     auto resolve = [&](const QString& spec) -> QString {
-        if (!spec.startsWith('.')) return {};
-        const QString base = QDir(dir).absoluteFilePath(spec);
-        for (const QString& c : {base, base + ".js", base + ".mjs", base + ".cjs", base + ".ts", base + ".jsx", base + ".tsx",
-                                 base + "/index.js", base + "/index.ts"})
-            if (QFileInfo(c).isFile()) return QFileInfo(c).absoluteFilePath();
+        if (spec.startsWith('.')) return fileForBase(QDir(dir).absoluteFilePath(spec));
+
+        // Resolve npm packages from the nearest node_modules directory upwards.
+        QString normalized = spec;
+        while (normalized.startsWith("/")) normalized.remove(0, 1);
+        const QStringList parts = normalized.split('/', Qt::SkipEmptyParts);
+        if (parts.isEmpty()) return {};
+        int packageParts = 1;
+        if (parts.first().startsWith('@')) packageParts = 2;
+        if (parts.size() < packageParts) return {};
+        QString packageName = parts.mid(0, packageParts).join('/');
+        QString subpath = parts.mid(packageParts).join('/');
+
+        QDir ancestor(dir);
+        for (int depth = 0; depth < 20; ++depth) {
+            const QString packageRoot = ancestor.absoluteFilePath("node_modules/" + packageName);
+            if (QFileInfo(packageRoot).isDir()) {
+                QString target;
+                QFile packageFile(packageRoot + "/package.json");
+                QJsonObject metadata;
+                if (packageFile.open(QIODevice::ReadOnly))
+                    metadata = QJsonDocument::fromJson(packageFile.readAll()).object();
+
+                auto exportTarget = [](const QJsonValue& root, const QString& key) {
+                    std::function<QString(const QJsonValue&, int)> choose = [&](const QJsonValue& value, int depth) -> QString {
+                        if (depth > 8) return {};
+                        if (value.isString()) return value.toString();
+                        if (value.isArray()) {
+                            for (const QJsonValue& child : value.toArray()) {
+                                const QString result = choose(child, depth + 1);
+                                if (!result.isEmpty()) return result;
+                            }
+                        }
+                        if (value.isObject()) {
+                            const QJsonObject object = value.toObject();
+                            for (const QString& condition : {QStringLiteral("types"), QStringLiteral("import"), QStringLiteral("require"),
+                                                             QStringLiteral("node"), QStringLiteral("browser"), QStringLiteral("default")}) {
+                                if (object.contains(condition)) {
+                                    const QString result = choose(object.value(condition), depth + 1);
+                                    if (!result.isEmpty()) return result;
+                                }
+                            }
+                        }
+                        return {};
+                    };
+                    if (root.isObject()) {
+                        const QJsonObject exports = root.toObject();
+                        const bool hasSubpathMap = std::any_of(exports.begin(), exports.end(), [](auto it) { return it.key().startsWith('.'); });
+                        if (hasSubpathMap) return choose(exports.value(key), 0);
+                    }
+                    return key == "." ? choose(root, 0) : QString();
+                };
+
+                if (!subpath.isEmpty()) {
+                    const QString key = "./" + subpath;
+                    target = exportTarget(metadata.value("exports"), key);
+                    if (target.isEmpty()) target = key;
+                } else {
+                    target = exportTarget(metadata.value("exports"), ".");
+                    if (target.isEmpty()) {
+                        for (const QString& field : {QStringLiteral("types"), QStringLiteral("typings"), QStringLiteral("module"), QStringLiteral("main")}) {
+                            if (!metadata.value(field).isString()) continue;
+                            target = metadata.value(field).toString();
+                            break;
+                        }
+                    }
+                    if (target.isEmpty()) target = "./index.d.ts";
+                }
+                if (target.startsWith("./")) target.remove(0, 2);
+                const QString resolved = fileForBase(QDir(packageRoot).absoluteFilePath(target));
+                if (!resolved.isEmpty()) return resolved;
+                if (!subpath.isEmpty()) {
+                    const QString direct = fileForBase(QDir(packageRoot).absoluteFilePath(subpath));
+                    if (!direct.isEmpty()) return direct;
+                }
+            }
+            const QString before = ancestor.absolutePath();
+            if (!ancestor.cdUp() || ancestor.absolutePath() == before) break;
+        }
         return {};
     };
     static const QRegularExpression importRe("import\\s+(?:(\\w+)\\s*,?\\s*)?(?:\\{[^}]*\\}|\\*\\s+as\\s+(\\w+))?\\s*from\\s*['\"]([^'\"]+)['\"]");
@@ -728,6 +832,51 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
         if (!m.captured(2).isEmpty()) out.modules.insert(m.captured(2), path);
         if (!m.captured(1).isEmpty()) out.modules.insert(m.captured(1), path);  // default export: module-like
     }
+    static const QRegularExpression namedImportRe("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]([^'\"]+)['\"]");
+    it = namedImportRe.globalMatch(raw);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const QString path = resolve(m.captured(2));
+        if (path.isEmpty()) continue;
+        out.deps << path;
+        for (QString binding : m.captured(1).split(',')) {
+            binding = binding.trimmed();
+            if (binding.isEmpty() || binding.startsWith("type ")) continue;
+            const QString symbol = binding.section(" as ", 0, 0).trimmed();
+            const QString alias = binding.contains(" as ") ? binding.section(" as ", 1).trimmed() : symbol;
+            if (!symbol.isEmpty() && !alias.isEmpty()) out.aliases.insert(alias, symbol);
+        }
+    }
+    static const QRegularExpression reExportRe("export\\s*\\{([^}]*)\\}\\s*from\\s*['\"]([^'\"]+)['\"]");
+    it = reExportRe.globalMatch(raw);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const QString path = resolve(m.captured(2));
+        if (path.isEmpty()) continue;
+        out.deps << path;
+        for (QString binding : m.captured(1).split(',')) {
+            binding = binding.trimmed();
+            const QString symbol = binding.section(" as ", 0, 0).trimmed();
+            const QString alias = binding.contains(" as ") ? binding.section(" as ", 1).trimmed() : symbol;
+            if (!symbol.isEmpty() && !alias.isEmpty()) out.aliases.insert(alias, symbol);
+        }
+    }
+    static const QRegularExpression exportAllRe("export\\s+\\*\\s+from\\s*['\"]([^'\"]+)['\"]");
+    it = exportAllRe.globalMatch(raw);
+    while (it.hasNext()) {
+        const QString path = resolve(it.next().captured(1));
+        if (!path.isEmpty()) out.deps << path;
+    }
+    static const QRegularExpression exportAliasRe("export\\s*\\{([^}]+)\\}(?!\\s*from)");
+    it = exportAliasRe.globalMatch(raw);
+    while (it.hasNext()) {
+        for (QString binding : it.next().captured(1).split(',')) {
+            binding = binding.trimmed();
+            const QString symbol = binding.section(" as ", 0, 0).trimmed();
+            const QString alias = binding.contains(" as ") ? binding.section(" as ", 1).trimmed() : symbol;
+            if (!symbol.isEmpty() && !alias.isEmpty()) out.aliases.insert(alias, symbol);
+        }
+    }
     static const QRegularExpression requireRe("(?:const|let|var)\\s+(\\w+|\\{[^}]*\\})\\s*=\\s*require\\(\\s*['\"]([^'\"]+)['\"]\\s*\\)");
     it = requireRe.globalMatch(raw);
     while (it.hasNext()) {
@@ -736,6 +885,15 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
         if (path.isEmpty()) continue;
         out.deps << path;
         if (!m.captured(1).startsWith('{')) out.modules.insert(m.captured(1), path);
+        else {
+            for (QString binding : m.captured(1).mid(1, m.captured(1).size() - 2).split(',')) {
+                binding = binding.trimmed();
+                if (binding.isEmpty()) continue;
+                const QString symbol = binding.section(':', 0, 0).trimmed();
+                const QString alias = binding.contains(':') ? binding.section(':', 1).trimmed() : symbol;
+                if (!symbol.isEmpty() && !alias.isEmpty()) out.aliases.insert(alias, symbol);
+            }
+        }
     }
 
     static const QRegularExpression classRe("\\bclass\\s+([A-Za-z_$][\\w$]*)(?:\\s*<[^>{]*>)?\\s*(?:extends\\s+([\\w$.]+))?[^{]*\\{");
@@ -799,9 +957,9 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
     }
 
     // Top level functions and variables.
-    static const QRegularExpression fnRe("(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?function\\s*\\*?\\s*([A-Za-z_$][\\w$]*)\\s*\\(([^()]*)\\)");
-    static const QRegularExpression arrowRe("(?:export\\s+)?(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:function\\s*\\(([^()]*)\\)|\\(([^()]*)\\)\\s*(?::\\s*[\\w<>\\[\\]]+)?\\s*=>|([A-Za-z_$][\\w$]*)\\s*=>)");
-    static const QRegularExpression varRe("(?:export\\s+)?(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*(?::\\s*([\\w$.<>\\[\\]]+))?\\s*(?:=\\s*(?:new\\s+([\\w$.]+)|(\\[)|(['\"`])|(\\{)))?");
+    static const QRegularExpression fnRe("(?:export\\s+)?(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?function\\s*\\*?\\s*([A-Za-z_$][\\w$]*)\\s*\\(([^()]*)\\)");
+    static const QRegularExpression arrowRe("(?:export\\s+)?(?:declare\\s+)?(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:function\\s*\\(([^()]*)\\)|\\(([^()]*)\\)\\s*(?::\\s*[\\w<>\\[\\]]+)?\\s*=>|([A-Za-z_$][\\w$]*)\\s*=>)");
+    static const QRegularExpression varRe("(?:export\\s+)?(?:declare\\s+)?(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*(?::\\s*([\\w$.<>\\[\\]]+))?\\s*(?:=\\s*(?:new\\s+([\\w$.]+)|(\\[)|(['\"`])|(\\{)))?");
     const QString top = flatten(clean);
     auto f = fnRe.globalMatch(top);
     while (f.hasNext()) { const auto x = f.next(); addUnique(out.globals, {x.captured(1), "function", x.captured(1) + "(" + x.captured(2).simplified() + ")", {}}); }
@@ -822,6 +980,111 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
         if (!x.captured(5).isEmpty()) type = "String";
         if (!x.captured(6).isEmpty()) type = "{" + x.captured(1) + "}";
         addUnique(out.globals, {x.captured(1), "variable", x.captured(1) + (type.isEmpty() || type.startsWith('{') ? "" : " : " + type), type});
+    }
+
+    // CommonJS export assignments are the public API used by many npm packages.
+    static const QRegularExpression commonJsRe("(?:module\\.exports|exports)\\.([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:function\\s*\\(([^()]*)\\)|(?:\\([^)]*\\)|[\\w$]+)\\s*=>|new\\s+([\\w$.]+)|([^;\\n]+))");
+    auto ce = commonJsRe.globalMatch(top);
+    while (ce.hasNext()) {
+        const auto x = ce.next();
+        const QString matched = top.mid(x.capturedStart(), x.capturedLength());
+        const bool function = matched.contains("function") || matched.contains("=>");
+        const QString type = x.captured(3);
+        addUnique(out.globals, {x.captured(1), function ? "function" : "variable",
+                                x.captured(1) + (function ? "(" + x.captured(2).simplified() + ")" : ""), type});
+    }
+}
+
+// ───────────────────────── HTML / CSS ─────────────────────────
+
+void CodeIntel::parseHtmlCss(const QString& raw, const QString& dir, Lang lang, FileIndex& out) const {
+    auto addNamed = [&](const QString& name, const QString& kind) {
+        if (name.isEmpty()) return;
+        for (const CodeSymbol& existing : out.globals)
+            if (existing.name == name && existing.kind == kind) return;
+        out.globals.push_back({name, kind, kind + " " + name, {}});
+    };
+
+    if (lang == Lang::Html) {
+        QString htmlSource = raw;
+        htmlSource.remove(QRegularExpression("<!--[\\s\\S]*?-->") );
+        static const QStringList tags{
+            "a", "article", "aside", "audio", "button", "canvas", "caption", "code", "div", "em", "fieldset", "footer",
+            "form", "h1", "h2", "h3", "head", "header", "html", "iframe", "img", "input", "label", "li", "link", "main",
+            "meta", "nav", "ol", "option", "p", "script", "section", "select", "small", "source", "span", "strong", "style",
+            "table", "tbody", "td", "textarea", "th", "thead", "title", "tr", "ul", "video"
+        };
+        static const QStringList attributes{
+            "alt", "aria-label", "autofocus", "class", "disabled", "for", "href", "id", "name", "placeholder", "rel", "role",
+            "src", "style", "tabindex", "target", "title", "type", "value"
+        };
+        for (const QString& tag : tags) addNamed(tag, "tag");
+        for (const QString& attr : attributes) addNamed(attr, "attribute");
+
+        static const QRegularExpression tagRe("<\\s*([A-Za-z][\\w:-]*)");
+        auto tagIt = tagRe.globalMatch(htmlSource);
+        while (tagIt.hasNext()) addNamed(tagIt.next().captured(1).toLower(), "tag");
+        static const QRegularExpression attrRe("\\b([A-Za-z_:][A-Za-z0-9_.:-]*)\\s*=");
+        auto attrIt = attrRe.globalMatch(htmlSource);
+        while (attrIt.hasNext()) addNamed(attrIt.next().captured(1), "attribute");
+
+        static const QRegularExpression classRe("\\bclass\\s*=\\s*['\"]([^'\"]*)['\"]", QRegularExpression::CaseInsensitiveOption);
+        auto classIt = classRe.globalMatch(htmlSource);
+        while (classIt.hasNext())
+            for (const QString& name : classIt.next().captured(1).split(QRegularExpression("\\s+"), Qt::SkipEmptyParts)) addNamed(name, "class");
+        static const QRegularExpression idRe("\\bid\\s*=\\s*['\"]([^'\"]+)['\"]", QRegularExpression::CaseInsensitiveOption);
+        auto idIt = idRe.globalMatch(htmlSource);
+        while (idIt.hasNext()) addNamed(idIt.next().captured(1).trimmed(), "id");
+
+        static const QRegularExpression cssRef("<(?:link)\\b[^>]*\\bhref\\s*=\\s*['\"]([^'\"]+\\.css(?:\\?[^'\"]*)?)['\"]", QRegularExpression::CaseInsensitiveOption);
+        auto cssIt = cssRef.globalMatch(htmlSource);
+        while (cssIt.hasNext()) {
+            QString ref = cssIt.next().captured(1).section('?', 0, 0);
+            if (ref.startsWith("http:") || ref.startsWith("https:") || ref.startsWith("//") || ref.startsWith("data:")) continue;
+            const QString path = QFileInfo(QDir(dir).absoluteFilePath(ref)).absoluteFilePath();
+            if (QFileInfo(path).isFile()) out.deps << path;
+        }
+        return;
+    }
+
+    const QString clean = stripCode(raw, lang);
+    static const QStringList properties{
+        "align-items", "animation", "background", "background-color", "border", "border-radius", "box-shadow", "color", "display",
+        "filter", "flex", "flex-direction", "flex-wrap", "font-family", "font-size", "font-weight", "gap", "grid-template-columns",
+        "height", "justify-content", "left", "line-height", "margin", "max-width", "min-height", "opacity", "overflow", "padding",
+        "position", "right", "text-align", "text-decoration", "transform", "transition", "width", "z-index"
+    };
+    for (const QString& property : properties) addNamed(property, "property");
+    for (const QString& value : {QStringLiteral("absolute"), QStringLiteral("auto"), QStringLiteral("block"), QStringLiteral("border-box"),
+                                 QStringLiteral("center"), QStringLiteral("column"), QStringLiteral("flex"), QStringLiteral("grid"),
+                                 QStringLiteral("hidden"), QStringLiteral("inherit"), QStringLiteral("inline-block"), QStringLiteral("none"),
+                                 QStringLiteral("relative"), QStringLiteral("row"), QStringLiteral("space-between"), QStringLiteral("transparent"),
+                                 QStringLiteral("unset"), QStringLiteral("visible")}) addNamed(value, "value");
+    static const QRegularExpression selectorRe("(?:^|[\\s,>+~])([.#][A-Za-z_][\\w-]*)", QRegularExpression::MultilineOption);
+    auto selectorIt = selectorRe.globalMatch(clean);
+    while (selectorIt.hasNext()) {
+        const QString selector = selectorIt.next().captured(1);
+        addNamed(selector.mid(1), selector.startsWith('.') ? "class" : "id");
+    }
+    static const QRegularExpression propertyRe("(?:^|[;{])\\s*([A-Za-z-][\\w-]*)\\s*:", QRegularExpression::MultilineOption);
+    auto propertyIt = propertyRe.globalMatch(clean);
+    while (propertyIt.hasNext()) addNamed(propertyIt.next().captured(1), "property");
+    static const QRegularExpression importRe("@import\\s+(?:url\\()?\\s*['\"]?([^'\")\\s;]+)", QRegularExpression::CaseInsensitiveOption);
+    auto importIt = importRe.globalMatch(raw);
+    while (importIt.hasNext()) {
+        const QString ref = importIt.next().captured(1);
+        if (ref.startsWith("http:") || ref.startsWith("https:") || ref.startsWith("//") || ref.startsWith("data:")) continue;
+        const QString path = QFileInfo(QDir(dir).absoluteFilePath(ref)).absoluteFilePath();
+        if (QFileInfo(path).isFile()) out.deps << path;
+    }
+    // Pair a stylesheet with nearby markup so CSS selector completion can use
+    // the class and id names that the page actually declares.
+    QDir nearby(dir);
+    for (int depth = 0; depth < 3; ++depth) {
+        const auto pages = nearby.entryInfoList({"*.html", "*.htm", "*.xhtml"}, QDir::Files, QDir::Name);
+        for (int i = 0; i < pages.size() && i < 30; ++i) out.deps << pages[i].absoluteFilePath();
+        const QString before = nearby.absolutePath();
+        if (!nearby.cdUp() || nearby.absolutePath() == before) break;
     }
 }
 
@@ -880,11 +1143,37 @@ QVector<CodeSymbol> CodeIntel::moduleSymbols(const QString& alias) const {
         return {};
     }
     QVector<CodeSymbol> out;
-    if (const FileIndex* idx = indexFile(target)) {
-        for (const auto& c : idx->classes) if (!c.name.startsWith('{')) out.push_back({c.name, "class", "class " + c.name, c.name});
-        for (const auto& g : idx->globals) out.push_back(g);
-        if (idx->classes.contains("{exports}")) for (const auto& m : idx->classes["{exports}"].members) addUnique(out, m);
+    QStringList queue{target};
+    QSet<QString> seen;
+    QVector<FileIndex> indexes;
+    while (!queue.isEmpty() && seen.size() < 40) {
+        const QString path = QFileInfo(queue.takeFirst()).absoluteFilePath();
+        if (seen.contains(path)) continue;
+        seen.insert(path);
+        if (const FileIndex* idx = indexFile(path)) {
+            indexes.push_back(*idx);
+            queue += idx->deps;
+        }
     }
+    for (const FileIndex& idx : indexes) {
+        for (const auto& c : idx.classes) if (!c.name.startsWith('{')) addUnique(out, {c.name, "class", "class " + c.name, c.name});
+        for (const auto& g : idx.globals) addUnique(out, g);
+        if (idx.classes.contains("{exports}")) for (const auto& m : idx.classes["{exports}"].members) addUnique(out, m);
+    }
+    QVector<CodeSymbol> aliasSymbols;
+    for (const FileIndex& idx : indexes) {
+        for (auto it = idx.aliases.begin(); it != idx.aliases.end(); ++it) {
+            for (const CodeSymbol& symbol : out) {
+                if (symbol.name != it.value()) continue;
+                CodeSymbol exported = symbol;
+                exported.name = it.key();
+                if (exported.detail.startsWith(symbol.name)) exported.detail.replace(0, symbol.name.size(), exported.name);
+                aliasSymbols.push_back(exported);
+                break;
+            }
+        }
+    }
+    for (const CodeSymbol& symbol : aliasSymbols) addUnique(out, symbol);
     return out;
 }
 
@@ -932,7 +1221,12 @@ QString CodeIntel::enclosingClass(int pos) const {
 
 QString CodeIntel::resolveVariableType(const QString& name, int pos) const {
     if (name == "this" || name == "self") return enclosingClass(pos);
-    if (m_aliases.contains(name)) return m_aliases.value(name);
+    if (m_aliases.contains(name)) {
+        const QString importedName = m_aliases.value(name);
+        for (const CodeSymbol& symbol : m_globals)
+            if (symbol.name == importedName && !symbol.type.isEmpty()) return symbol.type;
+        return importedName;
+    }
     const QString before = m_clean.left(pos);
     const QString n = QRegularExpression::escape(name);
     QString found;
@@ -1068,5 +1362,30 @@ QVector<CodeSymbol> CodeIntel::generalCompletions() const {
     }
     for (const QString& k : keywords(m_lang)) add({k, "keyword", "keyword", {}});
     for (const QString& w : m_words) add({w, "text", "", {}});
+    return out;
+}
+
+QVector<CodeSymbol> CodeIntel::snippetCompletions() const {
+    QVector<CodeSymbol> out;
+    auto add = [&](QString trigger, QString label, QString text) {
+        CodeSymbol snippet{std::move(trigger), "snippet", std::move(label), {}};
+        snippet.insertText = std::move(text);
+        out.push_back(std::move(snippet));
+    };
+    if (m_lang == Lang::Html) {
+        add("html5", "HTML5 page scaffold", "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$1</title>\n</head>\n<body>\n  $0\n</body>\n</html>");
+        add("div", "div with class", "<div class=\"$1\">$0</div>");
+        add("linkcss", "stylesheet link", "<link rel=\"stylesheet\" href=\"$1.css\">");
+        add("scriptmod", "JavaScript module", "<script type=\"module\" src=\"$1.js\"></script>");
+        add("img", "image with alt text", "<img src=\"$1\" alt=\"$2\">");
+        add("form", "accessible form", "<form action=\"$1\" method=\"post\">\n  <label for=\"$2\">$3</label>\n  <input id=\"$2\" name=\"$2\" type=\"text\">\n  <button type=\"submit\">Submit</button>\n</form>");
+    } else if (m_lang == Lang::Css) {
+        add("flex", "flex layout", "display: flex;\nalign-items: center;\njustify-content: center;");
+        add("grid", "responsive grid", "display: grid;\ngrid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\ngap: 1$0rem;");
+        add("center", "center content", "display: flex;\njustify-content: center;\nalign-items: center;");
+        add("transition", "smooth transition", "transition: $1 all 0.2s ease;");
+        add("media", "responsive media query", "@media (max-width: $1px) {\n  $0\n}");
+        add("reset", "box sizing reset", "*, *::before, *::after {\n  box-sizing: border-box;\n}\n\nbody {\n  margin: 0;\n}");
+    }
     return out;
 }
