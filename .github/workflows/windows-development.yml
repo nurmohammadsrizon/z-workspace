@@ -37,6 +37,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: z-workspace-windows-development
-          path: Z-Workspace/dist-dev/z-workspace-dev-win64.zip
+          path: Z-Workspace/build-windows-dev/package
           if-no-files-found: error
           retention-days: 14
