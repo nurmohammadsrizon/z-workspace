@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "BrowserPanel.h"
+#include "ApiTesterPanel.h"
 #include "Fx.h"
 #include "Monitors.h"
 #include "OperationsPanel.h"
@@ -28,7 +29,11 @@
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
+#ifdef ZWORKSPACE_DEVELOPMENT_BUILD
+    setWindowTitle("Z Workspace [Development]");
+#else
     setWindowTitle("Z Workspace");
+#endif
     setWindowIcon(QIcon(QStringLiteral(":/icons/zworkspace.png")));
     setMinimumSize(1120, 700);
     resize(1440, 900);
@@ -64,7 +69,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* navItems = new QVBoxLayout;
     navItems->setContentsMargins(0, 0, 0, 0);
     navItems->setSpacing(7);
-    const QStringList toolNames{"⌘  CODE EDITOR", "▸  TERMINAL", "◉  SYSTEM", "▤  TOOLBOX", "◎  WEB LINK"};
+    const QStringList toolNames{"⌘  CODE EDITOR", "▸  TERMINAL", "◉  SYSTEM", "▤  TOOLBOX", "◎  WEB LINK", "⇄  API TESTER"};
     for (int i = 0; i < toolNames.size(); ++i) {
         auto* button = new NeonButton(toolNames[i], navPanel);
         button->setCheckable(true);
@@ -167,6 +172,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* browserPanel = new HudPanel("WEB LINK", content);
     browserPanel->body()->addWidget(new BrowserPanel(browserPanel));
     m_pages->addWidget(browserPanel);
+
+    auto* apiPanel = new HudPanel("API TESTER  //  REST WORKBENCH", content);
+    apiPanel->body()->setContentsMargins(8, 34, 8, 8);
+    apiPanel->body()->setSpacing(0);
+    apiPanel->body()->addWidget(new ApiTesterPanel(apiPanel));
+    m_pages->addWidget(apiPanel);
 
     body->addWidget(m_pages, 1);
     outer->addLayout(body, 1);

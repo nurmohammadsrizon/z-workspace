@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(ZWorkSpace VERSION 2.079 LANGUAGES CXX)
 
+option(ZWORKSPACE_DEVELOPMENT_BUILD "Build with development labeling and diagnostics" OFF)
+
 include(GNUInstallDirs)
 
 if(WIN32 AND MSVC)
@@ -30,6 +32,7 @@ add_executable(zworkspace
     Monitors.h Monitors.cpp
     OperationsPanel.h OperationsPanel.cpp
     BrowserPanel.h BrowserPanel.cpp
+    ApiTesterPanel.h ApiTesterPanel.cpp
     FileReaderDialog.h FileReaderDialog.cpp
     CodeEditor.h CodeEditor.cpp
     CodeIntel.h CodeIntel.cpp
@@ -42,6 +45,9 @@ target_link_libraries(zworkspace PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Network
 )
+if(ZWORKSPACE_DEVELOPMENT_BUILD)
+    target_compile_definitions(zworkspace PRIVATE ZWORKSPACE_DEVELOPMENT_BUILD=1)
+endif()
 if(QT_VERSION_MAJOR EQUAL 6)
     target_link_libraries(zworkspace PRIVATE Qt6::OpenGLWidgets)
 endif()

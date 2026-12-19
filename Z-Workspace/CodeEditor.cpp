@@ -42,6 +42,7 @@ public:
         m_suffix = suffix.toLower();
         m_html = QStringList{"html", "htm", "xhtml", "xml"}.contains(m_suffix);
         m_css = QStringList{"css", "scss", "sass", "less"}.contains(m_suffix);
+        m_json = m_suffix == "json";
         rehighlight();
     }
 
@@ -62,7 +63,11 @@ protected:
         const QColor pink("#ff6bac"), cyan("#61dafb"), purple("#b388ff"), mint("#a8ff60"), yellow("#f9f871"),
                      orange("#ffb86b"), muted("#6b8797");
 
-        if (m_html) {
+        if (m_json) {
+            apply("\\b[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b", yellow);
+            apply("\\b(?:true|false|null)\\b", pink, true);
+            apply("[{}\\[\\],:]", muted);
+        } else if (m_html) {
             apply("<\\/?[A-Za-z][\\w:.-]*", pink, true);
             apply("\\b[A-Za-z_:][-A-Za-z0-9_:.]*(?=\\s*=)", purple);
             apply("&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);", yellow);
@@ -84,6 +89,11 @@ protected:
 
         // Strings and comments are applied after identifiers so they keep their own color.
         apply("\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'|`(?:\\\\.|[^`])*`", mint);
+        if (m_json) {
+            apply("\"(?:\\\\.|[^\"])*\"(?=\\s*:)", cyan, true);
+            setCurrentBlockState(0);
+            return;
+        }
         if (m_html) {
             apply("<!--.*?(?:-->|$)", muted, false, true);
             setCurrentBlockState(0);
@@ -123,6 +133,7 @@ private:
     QString m_suffix;
     bool m_html = false;
     bool m_css = false;
+    bool m_json = false;
 };
 
 namespace {
@@ -1084,9 +1095,10 @@ void CodeEditor::triggerCompletion(bool manual) {
                                (css && before.lastIndexOf("/*") > before.lastIndexOf("*/"));
     if (markupComment || (inCommentOrString(line.left(start)) && !htmlClassValue && !htmlIdValue)) { hideCompletion(); return; }
     if (!prefix.isEmpty() && prefix.front().isDigit()) { hideCompletion(); return; }
+    // A manual refresh also notices packages installed while the file was open.
+    if (manual || m_intel.isStale()) m_intel.reindex(toPlainText());
 
     if (markup) {
-        if (m_intel.isStale()) m_intel.reindex(toPlainText());
         QVector<CodeSymbol> items;
         QString context;
         if (html) {
@@ -1141,11 +1153,9 @@ void CodeEditor::triggerCompletion(bool manual) {
         const int opColumn = start - op.size();
         const QString expr = expressionBefore(line, opColumn);
         if (expr.isEmpty() || expr.front().isDigit()) { hideCompletion(); return; }
-        if (m_intel.isStale()) m_intel.reindex(toPlainText());
         items = m_intel.memberCompletions(expr, cursor.block().position() + opColumn);
     } else {
         if (!manual && prefix.size() < 2) { hideCompletion(); return; }
-        if (m_intel.isStale()) m_intel.reindex(toPlainText());
         items = m_intel.generalCompletions();
     }
 

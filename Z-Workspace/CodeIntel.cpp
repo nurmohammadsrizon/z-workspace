@@ -20,22 +20,222 @@ using Lang = CodeIntel::Lang;
 
 bool isCLike(Lang l) { return l == Lang::C || l == Lang::Cpp || l == Lang::Java; }
 
-QStringList pythonImportPaths() {
-    static const QStringList paths = [] {
-        QStringList result;
-        QString python = QStandardPaths::findExecutable("python3");
+QStringList projectPythonInterpreters(const QString& projectDir) {
+    QStringList virtualEnvInterpreters;
+    QDir ancestor(projectDir);
+    for (int depth = 0; depth < 12; ++depth) {
 #ifdef Q_OS_WIN
-        if (python.isEmpty()) python = QStandardPaths::findExecutable("python.exe");
+        const QStringList executablePaths{"Scripts/python.exe", "bin/python.exe"};
+#else
+        const QStringList executablePaths{"bin/python", "bin/python3"};
 #endif
-        if (python.isEmpty()) return result;
+        for (const QString& envName : {QStringLiteral(".venv"), QStringLiteral("venv"), QStringLiteral("env")}) {
+            for (const QString& rel : executablePaths) {
+                const QString python = ancestor.absoluteFilePath(envName + "/" + rel);
+                if (QFileInfo(python).isFile()) virtualEnvInterpreters << QFileInfo(python).absoluteFilePath();
+            }
+        }
+        const QString parent = ancestor.absolutePath();
+        if (!ancestor.cdUp() || ancestor.absolutePath() == parent) break;
+    }
+
+    QStringList result;
+    const QString activeEnvironment = qEnvironmentVariable("VIRTUAL_ENV");
+#ifdef Q_OS_WIN
+    const QString activePython = QDir(activeEnvironment).absoluteFilePath("Scripts/python.exe");
+#else
+    const QString activePython = QDir(activeEnvironment).absoluteFilePath("bin/python");
+#endif
+    if (!activeEnvironment.isEmpty() && QFileInfo(activePython).isFile()) result << QFileInfo(activePython).absoluteFilePath();
+
+    // Respect VS Code's selected interpreter when its settings are present.
+    QDir settingsDir(projectDir);
+    for (int depth = 0; depth < 12; ++depth) {
+        const QString settingsPath = settingsDir.absoluteFilePath(".vscode/settings.json");
+        QFile settingsFile(settingsPath);
+        if (settingsFile.open(QIODevice::ReadOnly)) {
+            const QJsonObject settings = QJsonDocument::fromJson(settingsFile.readAll()).object();
+            QString selected = settings.value("python.defaultInterpreterPath").toString(
+                settings.value("python.pythonPath").toString());
+            selected.replace("${workspaceFolder}", settingsDir.absolutePath());
+            if (QFileInfo(selected).isRelative()) selected = settingsDir.absoluteFilePath(selected);
+            if (QFileInfo(selected).isFile()) result.prepend(QFileInfo(selected).absoluteFilePath());
+            break;
+        }
+        const QString before = settingsDir.absolutePath();
+        if (!settingsDir.cdUp() || settingsDir.absolutePath() == before) break;
+    }
+
+    for (const QString& name : {QStringLiteral("python"), QStringLiteral("python3"), QStringLiteral("python.exe"), QStringLiteral("python3.exe")}) {
+        const QString python = QStandardPaths::findExecutable(name);
+        if (!python.isEmpty()) result << python;
+    }
+    // Workspace virtual environments are also searched directly below, but
+    // their interpreter paths help resolve custom sys.path entries.
+    result << virtualEnvInterpreters;
+    result.removeDuplicates();
+    return result;
+}
+
+QStringList pythonImportPaths(const QString& projectDir) {
+    static QHash<QString, QStringList> cache;
+    const QString key = QFileInfo(projectDir).absoluteFilePath();
+    if (cache.contains(key)) return cache.value(key);
+
+    QStringList result;
+    const QString script = "import sys; print('\\n'.join(p for p in sys.path if p))";
+    int examined = 0;
+    for (const QString& python : projectPythonInterpreters(projectDir)) {
+        if (examined >= 4) break;
+        ++examined;
         QProcess process;
-        process.start(python, {"-c", "import sys; print('\\n'.join(p for p in sys.path if p))"});
-        if (!process.waitForFinished(900) || process.exitCode() != 0) return result;
+        process.start(python, {"-c", script});
+        if (!process.waitForFinished(700) || process.exitCode() != 0) continue;
         for (const QString& path : QString::fromLocal8Bit(process.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts))
             if (QFileInfo(path).isDir()) result << QFileInfo(path).absoluteFilePath();
-        result.removeDuplicates();
-        return result;
-    }();
+    }
+    result.removeDuplicates();
+    cache.insert(key, result);
+    return result;
+}
+
+QStringList cIncludePaths(const QString& projectDir) {
+    static QHash<QString, QStringList> cache;
+    const QString cacheKey = QFileInfo(projectDir).absoluteFilePath();
+    if (cache.contains(cacheKey)) return cache.value(cacheKey);
+
+    QStringList paths;
+    auto addPath = [&](const QString& raw, const QString& relativeTo = QString()) {
+        if (raw.trimmed().isEmpty()) return;
+        QString path = raw.trimmed();
+        if (path.startsWith('"') && path.endsWith('"') && path.size() > 1) path = path.mid(1, path.size() - 2);
+        path.replace("${workspaceFolder}", projectDir);
+        path.replace("${workspaceRoot}", projectDir);
+        path.replace("$(VcpkgRoot)", qEnvironmentVariable("VCPKG_ROOT"));
+        path.replace("${env:VCPKG_ROOT}", qEnvironmentVariable("VCPKG_ROOT"));
+        static const QRegularExpression envVariable("\\$\\{env:([A-Za-z_][A-Za-z0-9_]*)\\}");
+        auto envMatch = envVariable.globalMatch(path);
+        while (envMatch.hasNext()) {
+            const auto match = envMatch.next();
+            path.replace(match.captured(0), qEnvironmentVariable(match.captured(1).toUtf8().constData()));
+        }
+        if (path.endsWith("/**")) path.chop(3);
+        else if (path.endsWith("/*")) path.chop(2);
+        if (QDir::isRelativePath(path)) path = QDir(relativeTo.isEmpty() ? projectDir : relativeTo).absoluteFilePath(path);
+        if (QFileInfo(path).isDir()) paths << QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    };
+
+    const QStringList envVars{"INCLUDE", "CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH"};
+    for (const QString& name : envVars)
+        for (const QString& path : qEnvironmentVariable(name).split(QDir::listSeparator(), Qt::SkipEmptyParts)) addPath(path);
+
+    for (const QString& prefix : qEnvironmentVariable("CMAKE_PREFIX_PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts)) {
+        addPath(prefix + "/include");
+    }
+    const QString vcpkgRoot = qEnvironmentVariable("VCPKG_ROOT");
+    if (!vcpkgRoot.isEmpty()) {
+        const QDir installed(vcpkgRoot + "/installed");
+        for (const QString& triplet : installed.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) addPath(installed.absoluteFilePath(triplet + "/include"));
+    }
+
+    QDir ancestor(projectDir);
+    for (int depth = 0; depth < 12; ++depth) {
+        for (const QString& rel : {QStringLiteral("include"), QStringLiteral("Include"), QStringLiteral("src/include"),
+                                   QStringLiteral("vcpkg_installed"), QStringLiteral("build/vcpkg_installed")}) {
+            const QString base = ancestor.absoluteFilePath(rel);
+            if (rel.endsWith("vcpkg_installed")) {
+                const QDir installed(base);
+                for (const QString& triplet : installed.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) addPath(installed.absoluteFilePath(triplet + "/include"));
+            } else addPath(base);
+        }
+
+        const QString propertiesPath = ancestor.absoluteFilePath(".vscode/c_cpp_properties.json");
+        QFile propertiesFile(propertiesPath);
+        if (propertiesFile.open(QIODevice::ReadOnly)) {
+            const QJsonArray configurations = QJsonDocument::fromJson(propertiesFile.readAll()).object().value("configurations").toArray();
+            for (const QJsonValue& configuration : configurations)
+                for (const QJsonValue& include : configuration.toObject().value("includePath").toArray())
+                    addPath(include.toString(), ancestor.absolutePath());
+        }
+
+        const QString commandsPath = ancestor.absoluteFilePath("compile_commands.json");
+        QFile commandsFile(commandsPath);
+        if (commandsFile.open(QIODevice::ReadOnly)) {
+            const QJsonArray commands = QJsonDocument::fromJson(commandsFile.readAll()).array();
+            static const QRegularExpression includeFlag("(?:^|\\s)(?:-I|-isystem|-iquote)\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\\s]+))|(?:^|\\s)/I(?:\"([^\"]+)\"|([^\\s]+))");
+            for (int i = 0; i < commands.size() && i < 300; ++i) {
+                const QJsonObject command = commands[i].toObject();
+                const QString commandDir = command.value("directory").toString(ancestor.absolutePath());
+                const QJsonArray arguments = command.value("arguments").toArray();
+                QStringList words;
+                for (const QJsonValue& argument : arguments) words << argument.toString();
+                QString line = command.value("command").toString();
+                if (!words.isEmpty()) line = words.join(' ');
+                auto match = includeFlag.globalMatch(line);
+                while (match.hasNext()) {
+                    const auto found = match.next();
+                    QString path;
+                    for (int group = 1; group <= 5 && path.isEmpty(); ++group) path = found.captured(group);
+                    addPath(path, commandDir);
+                }
+            }
+        }
+
+        for (const QString& buildName : {QStringLiteral("build"), QStringLiteral("build-debug"), QStringLiteral("build-release"),
+                                         QStringLiteral("build-windows"), QStringLiteral("cmake-build-debug"), QStringLiteral("cmake-build-release")}) {
+            QFile cacheFile(ancestor.absoluteFilePath(buildName + "/CMakeCache.txt"));
+            if (!cacheFile.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
+            while (!cacheFile.atEnd()) {
+                const QString line = QString::fromUtf8(cacheFile.readLine()).trimmed();
+                const int split = line.indexOf('=');
+                if (split < 0) continue;
+                const QString key = line.left(split);
+                if (key.startsWith("CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES:") ||
+                    key.startsWith("CMAKE_C_IMPLICIT_INCLUDE_DIRECTORIES:") || key.startsWith("CMAKE_PREFIX_PATH:") ||
+                    key.startsWith("VCPKG_INSTALLED_DIR:")) {
+                    const QString value = line.mid(split + 1);
+                    for (const QString& path : value.split(';', Qt::SkipEmptyParts)) {
+                        if (key.startsWith("CMAKE_PREFIX_PATH:")) addPath(path + "/include");
+                        else if (key.startsWith("VCPKG_INSTALLED_DIR:")) {
+                            const QDir installed(path);
+                            for (const QString& triplet : installed.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+                                addPath(installed.absoluteFilePath(triplet + "/include"));
+                        } else addPath(path);
+                    }
+                }
+            }
+        }
+
+        const QString before = ancestor.absolutePath();
+        if (!ancestor.cdUp() || ancestor.absolutePath() == before) break;
+    }
+
+#ifdef Q_OS_WIN
+    for (const QString& kitsBase : {QStringLiteral("C:/Program Files (x86)/Windows Kits/10/Include"),
+                                    QStringLiteral("C:/Program Files/Windows Kits/10/Include")}) {
+        const QDir kits(kitsBase);
+        for (const QString& version : kits.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed)) {
+            for (const QString& component : {QStringLiteral("ucrt"), QStringLiteral("shared"), QStringLiteral("um"),
+                                            QStringLiteral("winrt"), QStringLiteral("cppwinrt")})
+                addPath(kits.absoluteFilePath(version + "/" + component));
+        }
+    }
+    for (const QString& vsBase : {QStringLiteral("C:/Program Files (x86)/Microsoft Visual Studio/2022"),
+                                  QStringLiteral("C:/Program Files/Microsoft Visual Studio/2022")}) {
+        const QDir editions(vsBase);
+        for (const QString& edition : editions.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const QDir versions(editions.absoluteFilePath(edition + "/VC/Tools/MSVC"));
+            for (const QString& version : versions.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed))
+                addPath(versions.absoluteFilePath(version + "/include"));
+        }
+    }
+#else
+    addPath("/usr/include");
+    addPath("/usr/local/include");
+#endif
+
+    paths.removeDuplicates();
+    cache.insert(cacheKey, paths);
     return paths;
 }
 
@@ -284,12 +484,12 @@ const CodeIntel::FileIndex* CodeIntel::indexFile(const QString& path) const {
     const QFileInfo info(path);
     if (!info.isFile() || info.size() > 2 * 1024 * 1024) return nullptr;
     auto it = m_cache.find(info.absoluteFilePath());
-    if (it != m_cache.end() && it->modified == info.lastModified()) return &it->index;
+    if (it != m_cache.end() && it->modified == info.lastModified() && it->size == info.size()) return &it->index;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return nullptr;
     Lang lang = langForSuffix(info.suffix());
     if (lang == Lang::C && m_lang == Lang::Cpp) lang = Lang::Cpp;
-    Cached c{info.lastModified(), parse(QString::fromUtf8(file.readAll()), info.absolutePath(), lang)};
+    Cached c{info.lastModified(), info.size(), parse(QString::fromUtf8(file.readAll()), info.absolutePath(), lang)};
     return &m_cache.insert(info.absoluteFilePath(), c).value().index;
 }
 
@@ -386,7 +586,9 @@ void CodeIntel::parseCLike(const QString& raw, const QString& clean, const QStri
         auto it = inc.globalMatch(raw);
         while (it.hasNext()) {
             const QString name = it.next().captured(1);
-            for (const QString& base : {dir, dir + "/include", dir + "/../include", dir + "/src", dir + "/.."}) {
+            QStringList searchDirs{dir, dir + "/include", dir + "/../include", dir + "/src", dir + "/.."};
+            searchDirs << cIncludePaths(dir);
+            for (const QString& base : searchDirs) {
                 const QString p = QDir(base).absoluteFilePath(name);
                 if (QFileInfo(p).isFile()) { out.deps << p; break; }
             }
@@ -594,7 +796,32 @@ void CodeIntel::parsePython(const QString& raw, const QString& clean, const QStr
                 const QString parent = ancestor.absolutePath();
                 if (!ancestor.cdUp() || ancestor.absolutePath() == parent) break;
             }
-            roots << pythonImportPaths();
+            roots << pythonImportPaths(dir);
+            QDir project(base);
+            for (int depth = 0; depth < 12; ++depth) {
+                QFile settingsFile(project.absoluteFilePath(".vscode/settings.json"));
+                if (settingsFile.open(QIODevice::ReadOnly)) {
+                    const QJsonObject settings = QJsonDocument::fromJson(settingsFile.readAll()).object();
+                    const QJsonArray extraPaths = settings.value("python.analysis.extraPaths").toArray();
+                    for (const QJsonValue& entry : extraPaths) {
+                        QString path = entry.toString();
+                        path.replace("${workspaceFolder}", project.absolutePath());
+                        if (QDir::isRelativePath(path)) path = project.absoluteFilePath(path);
+                        roots << path;
+                    }
+                }
+                QFile pyrightFile(project.absoluteFilePath("pyrightconfig.json"));
+                if (pyrightFile.open(QIODevice::ReadOnly)) {
+                    const QJsonArray extraPaths = QJsonDocument::fromJson(pyrightFile.readAll()).object().value("extraPaths").toArray();
+                    for (const QJsonValue& entry : extraPaths) {
+                        QString path = entry.toString();
+                        if (QDir::isRelativePath(path)) path = project.absoluteFilePath(path);
+                        roots << path;
+                    }
+                }
+                const QString before = project.absolutePath();
+                if (!project.cdUp() || project.absolutePath() == before) break;
+            }
         }
         for (const QString& root : roots) {
             for (const QString& candidate : {rel + ".py", rel + ".pyi", rel + "/__init__.py", rel + "/__init__.pyi"}) {
@@ -814,11 +1041,40 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
                 }
                 if (target.startsWith("./")) target.remove(0, 2);
                 const QString resolved = fileForBase(QDir(packageRoot).absoluteFilePath(target));
-                if (!resolved.isEmpty()) return resolved;
+                if (!resolved.isEmpty() && (resolved.endsWith(".d.ts") || resolved.endsWith(".ts") || resolved.endsWith(".tsx"))) return resolved;
                 if (!subpath.isEmpty()) {
                     const QString direct = fileForBase(QDir(packageRoot).absoluteFilePath(subpath));
-                    if (!direct.isEmpty()) return direct;
+                    if (!direct.isEmpty() && (direct.endsWith(".d.ts") || direct.endsWith(".ts") || direct.endsWith(".tsx"))) return direct;
                 }
+
+                if (subpath.isEmpty()) {
+                    for (const QString& field : {QStringLiteral("types"), QStringLiteral("typings")}) {
+                        const QString typeTarget = metadata.value(field).toString();
+                        if (typeTarget.isEmpty()) continue;
+                        const QString declarations = fileForBase(QDir(packageRoot).absoluteFilePath(typeTarget));
+                        if (!declarations.isEmpty()) return declarations;
+                    }
+                }
+
+                QString typesName = packageName;
+                if (typesName.startsWith('@')) { typesName.remove(0, 1); typesName.replace('/', "__"); }
+                else typesName = typesName.section('/', 0, 0);
+                const QString typesRoot = ancestor.absoluteFilePath("node_modules/@types/" + typesName);
+                if (QFileInfo(typesRoot).isDir()) {
+                    QString typeTarget;
+                    QFile typesPackageFile(typesRoot + "/package.json");
+                    if (typesPackageFile.open(QIODevice::ReadOnly)) {
+                        const QJsonObject typesMetadata = QJsonDocument::fromJson(typesPackageFile.readAll()).object();
+                        typeTarget = typesMetadata.value("types").toString(typesMetadata.value("typings").toString());
+                    }
+                    if (typeTarget.isEmpty()) typeTarget = subpath.isEmpty() ? "index.d.ts" : subpath;
+                    QString declarations = fileForBase(QDir(typesRoot).absoluteFilePath(typeTarget));
+                    if (declarations.isEmpty() && !subpath.isEmpty())
+                        declarations = fileForBase(QDir(typesRoot).absoluteFilePath(subpath));
+                    if (!declarations.isEmpty()) return declarations;
+                }
+                if (!resolved.isEmpty()) return resolved;
+                if (!subpath.isEmpty()) return fileForBase(QDir(packageRoot).absoluteFilePath(subpath));
             }
             const QString before = ancestor.absolutePath();
             if (!ancestor.cdUp() || ancestor.absolutePath() == before) break;
@@ -940,7 +1196,7 @@ void CodeIntel::parseJs(const QString& raw, const QString& clean, const QString&
     }
 
     // Object literals: const api = { get() {}, url: "..." }  →  api. lists get, url
-    static const QRegularExpression objRe("(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*\\{|module\\.exports\\s*=\\s*\\{");
+    static const QRegularExpression objRe("(?:(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*\\{|(?:module\\.)?exports\\s*=\\s*\\{|export\\s+default\\s*\\{)");
     auto om = objRe.globalMatch(clean);
     while (om.hasNext()) {
         const auto o = om.next();
@@ -1149,7 +1405,7 @@ QVector<CodeSymbol> CodeIntel::moduleSymbols(const QString& alias) const {
     QStringList queue{target};
     QSet<QString> seen;
     QVector<FileIndex> indexes;
-    while (!queue.isEmpty() && seen.size() < 40) {
+    while (!queue.isEmpty() && seen.size() < 120) {
         const QString path = QFileInfo(queue.takeFirst()).absoluteFilePath();
         if (seen.contains(path)) continue;
         seen.insert(path);

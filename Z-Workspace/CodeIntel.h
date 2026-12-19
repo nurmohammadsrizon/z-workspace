@@ -50,6 +50,7 @@ private:
     };
     struct Cached {
         QDateTime modified;
+        qint64 size = -1;
         FileIndex index;
     };
 
