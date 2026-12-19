@@ -65,8 +65,6 @@ private:
     float m_sweep = 0;
     float m_lastSweep = 0;
     bool m_fullDirty = true;
-    int m_flicker = 0;
     int m_glitchLeft = 0;
-    int m_flash = 0;
     bool m_on = true;
 };

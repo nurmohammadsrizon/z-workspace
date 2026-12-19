@@ -169,7 +169,6 @@ void CrtOverlay::setCrtEnabled(bool on) {
 void CrtOverlay::triggerGlitch(int ms) {
     m_fullDirty = true;
     m_glitchLeft = ms;
-    m_flash = 90;
 }
 
 void CrtOverlay::resizeEvent(QResizeEvent* event) {
@@ -203,17 +202,12 @@ void CrtOverlay::tick() {
     m_sweep += 5.f;
     if (m_sweep > height() + 160) m_sweep = -160;
 
-    m_flicker = (r->bounded(100) < 3) ? 4 + r->bounded(12) : 0;
-    if (m_flash > 0) m_flash = qMax(0, m_flash - 12);
-
     if (m_glitchLeft > 0) {
         m_glitchLeft -= 33;
         const int n = 1 + r->bounded(3);
         for (int i = 0; i < n; ++i)
             m_bars.push_back({r->bounded(qMax(1, height())), 2 + r->bounded(26), r->bounded(qMax(1, width() / 2)),
                               width() / 4 + r->bounded(qMax(1, width() / 2)), 3, r->bounded(2) == 0});
-    } else if (r->bounded(1000) < 4) {
-        m_bars.push_back({r->bounded(qMax(1, height())), 2 + r->bounded(8), 0, width(), 3, r->bounded(2) == 0});
     }
     QRegion dirty;
     for (const auto& b : m_bars) dirty += QRect(b.x, b.y, b.w, b.h + 2);  // bars that are about to vanish
@@ -222,8 +216,8 @@ void CrtOverlay::tick() {
 
     // Only repaint what changed (the rolling bar + glitch bars). A full-window repaint 30x a second
     // made every widget underneath, including the terminal text, redraw constantly.
-    const bool full = m_fullDirty || m_flicker > 0 || m_flash > 0 || m_glitchLeft > 0;
-    m_fullDirty = m_flicker > 0 || m_flash > 0 || m_glitchLeft > 0;  // one more full frame to clear them
+    const bool full = m_fullDirty;
+    m_fullDirty = false;
     if (full) { update(); }
     else {
         dirty += QRect(0, int(m_lastSweep) - 2, width(), 164);
@@ -263,17 +257,8 @@ void CrtOverlay::paintEvent(QPaintEvent* event) {
     rr.setColorAt(1, withAlpha(th.primary, 26));
     p.fillRect(width() - 60, 0, 60, height(), rr);
 
-    if (m_flicker > 0) p.fillRect(rect(), QColor(255, 255, 255, m_flicker));
-    if (m_flash > 0) p.fillRect(rect(), QColor(255, 255, 255, m_flash));
-
     for (const Bar& b : m_bars) {
         p.fillRect(b.x, b.y, b.w, b.h, withAlpha(b.alt ? th.secondary : th.primary, 70));
         p.fillRect(b.x + 6, b.y + b.h / 2, b.w / 2, qMax(1, b.h / 4), QColor(255, 255, 255, 60));
-    }
-    if (m_glitchLeft > 0) {
-        auto* r = QRandomGenerator::global();
-        for (int i = 0; i < 30; ++i)
-            p.fillRect(r->bounded(qMax(1, width())), r->bounded(qMax(1, height())), 2 + r->bounded(14), 2,
-                       QColor(255, 255, 255, 110));
     }
 }
