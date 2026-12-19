@@ -8,10 +8,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QRandomGenerator>
 #include <QSizeGrip>
-#include <QShowEvent>
-#include <QHideEvent>
 #include <QWindow>
 #include <cmath>
 
@@ -44,11 +41,10 @@ void NeonButton::animateSelection(bool selected) {
     m_anim->stop();
     m_anim->setEasingCurve(QEasingCurve::InOutSine);
     if (selected) {
-        m_anim->setDuration(1700);
-        m_anim->setLoopCount(-1);
-        m_anim->setStartValue(0.34);
-        m_anim->setKeyValueAt(0.5, 0.96);
-        m_anim->setEndValue(0.34);
+        m_anim->setDuration(150);
+        m_anim->setLoopCount(1);
+        m_anim->setStartValue(m_glow);
+        m_anim->setEndValue(0.72);
     } else {
         m_anim->setDuration(180);
         m_anim->setLoopCount(1);
@@ -108,28 +104,7 @@ HudPanel::HudPanel(const QString& title, QWidget* parent) : QFrame(parent), m_ti
     m_body = new QVBoxLayout(this);
     m_body->setContentsMargins(12, 34, 12, 12);
     m_body->setSpacing(6);
-    m_offset = QRandomGenerator::global()->generateDouble();
-
-    m_anim = new QVariantAnimation(this);
-    m_anim->setStartValue(0.0);
-    m_anim->setEndValue(1.0);
-    m_anim->setDuration(3900);
-    m_anim->setLoopCount(-1);
-    connect(m_anim, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
-        m_phase = std::fmod(v.toReal() + m_offset, 1.0);
-        update();
-    });
     connect(&Theme::I(), &Theme::changed, this, [this] { update(); });
-}
-
-void HudPanel::showEvent(QShowEvent* event) {
-    QFrame::showEvent(event);
-    if (m_anim->state() != QAbstractAnimation::Running) m_anim->start();
-}
-
-void HudPanel::hideEvent(QHideEvent* event) {
-    m_anim->stop();
-    QFrame::hideEvent(event);
 }
 
 void HudPanel::paintEvent(QPaintEvent*) {
@@ -154,21 +129,19 @@ void HudPanel::paintEvent(QPaintEvent*) {
     p.setPen(QPen(withAlpha(th.primary, 150), 1.2));
     p.drawPath(path);
 
-    // Header: title + separator + blinking pips
+    // Header: title, separator, and static status pips.
     p.setFont(monoFont(8, true, 2.0));
     p.setPen(th.primary);
     p.drawText(QPointF(18, 21), QString::fromUtf8("▍") + m_title.toUpper());
     p.setPen(withAlpha(th.primary, 55));
     p.drawLine(QPointF(14, 28), QPointF(width() - 14, 28));
     for (int i = 0; i < 3; ++i) {
-        const int a = int(60 + 190 * (0.5 + 0.5 * std::sin(m_phase * 6.2832 * 2 + i * 1.3)));
         const QColor pip = i == 0 ? th.secondary : (i == 1 ? th.primary : th.accent);
-        p.fillRect(QRectF(width() - 18 - i * 11, 14, 7, 7), withAlpha(pip, a));
+        p.fillRect(QRectF(width() - 18 - i * 11, 14, 7, 7), withAlpha(pip, 145));
     }
 
-    // Light sweep along the top edge
-    const qreal x = m_phase * (width() + 160) - 80;
-    QLinearGradient sweep(x - 80, 0, x + 80, 0);
+    // Stationary highlight along the top edge.
+    QLinearGradient sweep(18, 0, width(), 0);
     sweep.setColorAt(0, withAlpha(th.primary, 0));
     sweep.setColorAt(0.34, withAlpha(th.primary, 150));
     sweep.setColorAt(0.5, QColor(255, 255, 255, 235));
@@ -201,23 +174,13 @@ TitleBar::TitleBar(QWidget* parent) : QWidget(parent) {
     connect(bMax, &QPushButton::clicked, this, &TitleBar::maximizeClicked);
     connect(bClose, &QPushButton::clicked, this, &TitleBar::closeClicked);
 
-    connect(&m_timer, &QTimer::timeout, this, [this] {
-        m_t += 0.033;
-        if (m_glitchLeft > 0) m_glitchLeft -= 33;
-        else if (QRandomGenerator::global()->bounded(1000) < 7) glitch(260);
-        update();
-    });
-    m_timer.start(33);
+    connect(&Theme::I(), &Theme::changed, this, [this] { update(); });
 }
-
-void TitleBar::glitch(int ms) { m_glitchLeft = ms; }
 
 void TitleBar::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
-    auto* rng = QRandomGenerator::global();
-
     QPainterPath path;
     path.addPolygon(chamferPoly(QRectF(rect()).adjusted(1, 1, -1, -1), 0, 18, 0, 18));
     path.closeSubpath();
@@ -229,15 +192,14 @@ void TitleBar::paintEvent(QPaintEvent*) {
     p.setPen(QPen(withAlpha(th.primary, 200), 1.4));
     p.drawPath(path);
 
-    // Spinning hex logo
+    // Static hex logo.
     p.save();
     p.translate(32, height() / 2.0);
     for (int layer = 0; layer < 2; ++layer) {
         QPolygonF hex;
         const qreal rad = layer == 0 ? 12 : 6;
-        const qreal rot = (layer == 0 ? 1 : -2) * m_t * 1.1;
         for (int i = 0; i < 6; ++i)
-            hex << QPointF(rad * std::cos(rot + i * 1.0472), rad * std::sin(rot + i * 1.0472));
+            hex << QPointF(rad * std::cos(i * 1.0472), rad * std::sin(i * 1.0472));
         p.setPen(QPen(layer == 0 ? th.accent : th.secondary, 1.7));
         p.setBrush(Qt::NoBrush);
         p.drawPolygon(hex);
@@ -257,11 +219,6 @@ void TitleBar::paintEvent(QPaintEvent*) {
         pos.rx() += fm.horizontalAdvance(b);
         p.setPen(cc); p.drawText(pos, c);
     };
-    if (m_glitchLeft > 0) {
-        const int dx = rng->bounded(-7, 8);
-        drawTitle(tp + QPointF(dx, 0), withAlpha(th.secondary, 190), withAlpha(th.secondary, 190), withAlpha(th.secondary, 190));
-        drawTitle(tp - QPointF(dx, 0), withAlpha(th.primary, 190), withAlpha(th.primary, 190), withAlpha(th.primary, 190));
-    }
     drawTitle(tp, QColor(235, 255, 255), th.secondary, th.primary);
 
     // Subtitle with a little signal meter
@@ -271,7 +228,7 @@ void TitleBar::paintEvent(QPaintEvent*) {
         p.setPen(withAlpha(th.primary, 150));
         p.drawText(QPointF(sx, height() / 2.0 + 4), "KERNEL LINK ESTABLISHED  //  ENCRYPTED  //  2077");
         for (int i = 0; i < 5; ++i) {
-            const qreal lvl = 0.35 + 0.65 * (0.5 + 0.5 * std::sin(m_t * 3 + i));
+            const qreal lvl = 0.45 + 0.1 * i;
             p.fillRect(QRectF(sx + 330 + i * 7, height() / 2.0 + 6 - 14 * lvl, 4, 14 * lvl), withAlpha(th.accent, 200));
         }
     }
@@ -291,8 +248,9 @@ StatusStrip::StatusStrip(QWidget* parent) : QWidget(parent) {
     setFixedHeight(28);
     m_grip = new QSizeGrip(this);
     m_grip->setFixedSize(16, 16);
-    connect(&m_timer, &QTimer::timeout, this, [this] { m_t += 0.1; update(); });
-    m_timer.start(100);
+    m_clockTimer.setInterval(1000);
+    connect(&m_clockTimer, &QTimer::timeout, this, [this] { update(); });
+    m_clockTimer.start();
 }
 
 void StatusStrip::resizeEvent(QResizeEvent*) {
@@ -313,15 +271,14 @@ void StatusStrip::paintEvent(QPaintEvent*) {
 
     p.setFont(monoFont(8, false, 1));
     const int base = height() / 2 + 4;
-    const int pulse = int(110 + 140 * (0.5 + 0.5 * std::sin(m_t * 2)));
-    p.setBrush(withAlpha(QColor(5, 255, 161), pulse));
+    p.setBrush(withAlpha(QColor(5, 255, 161), 210));
     p.setPen(Qt::NoPen);
     p.drawEllipse(QPointF(22, height() / 2.0), 3.5, 3.5);
 
     p.setPen(th.primary);
     p.drawText(QPointF(34, base), "LINK STABLE");
     p.setPen(withAlpha(th.primary, 150));
-    p.drawText(QPointF(130, base), QString("ANIM:ON  THEME:%1").arg(th.name.toUpper()));
+    p.drawText(QPointF(130, base), QString("ANIM:LOW  THEME:%1").arg(th.name.toUpper()));
 
     p.setPen(th.accent);
     const QString cwd = QString::fromUtf8("⌂ ") + m_cwd;

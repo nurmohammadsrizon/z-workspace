@@ -9,7 +9,7 @@ class StatusStrip;
 class TerminalWidget;
 class RadarWidget;
 class SysMonitor;
-class MatrixRain;
+class DashboardBackdrop;
 class QLabel;
 class HudPanel;
 class QStackedWidget;
@@ -30,7 +30,6 @@ protected:
 private:
     void toggleMaximize();
     void toggleTerminalFocus();
-    void updateQuietArea();
     void updateAnimationLoad();
     void showTool(int index);
     TerminalWidget* createTerminalTab(bool activate = true);
@@ -44,7 +43,7 @@ private:
     TerminalWidget *m_terminal = nullptr;
     RadarWidget *m_radar = nullptr;
     SysMonitor *m_monitor = nullptr;
-    MatrixRain *m_matrix = nullptr;
+    DashboardBackdrop *m_backdrop = nullptr;
     QLabel *m_clockLabel = nullptr;
     QWidget *m_navigation = nullptr;
     QStackedWidget *m_pages = nullptr;

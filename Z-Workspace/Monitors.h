@@ -12,7 +12,7 @@ class SysMonitor : public QOpenGLWidget {
 public:
     explicit SysMonitor(QWidget* parent = nullptr);
     void setActive(bool active);
-    void setFrameInterval(int ms) { m_frameTimer.setInterval(qMax(33, ms)); }
+    void setFrameInterval(int ms) { m_frameTimer.setInterval(qMax(200, ms)); }
     QSize minimumSizeHint() const override { return QSize(240, 190); }
 
 protected:
@@ -50,7 +50,7 @@ class RadarWidget : public QOpenGLWidget {
 public:
     explicit RadarWidget(QWidget* parent = nullptr);
     void setActive(bool active);
-    void setFrameInterval(int ms) { m_timer.setInterval(qMax(33, ms)); }
+    void setFrameInterval(int ms) { m_timer.setInterval(qMax(120, ms)); }
     QSize minimumSizeHint() const override { return QSize(160, 150); }
 
 public slots:

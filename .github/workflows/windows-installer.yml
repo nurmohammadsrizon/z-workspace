@@ -2,8 +2,11 @@ name: Build Z Code Production Installers
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+    paths:
+      - "Z-Workspace/**"
+      - ".github/workflows/windows-installer.yml"
   workflow_dispatch:
 
 permissions:

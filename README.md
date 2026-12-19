@@ -58,7 +58,7 @@ For a development build with debug symbols and a separate development shortcut, 
 
 ## Build installers in GitHub Actions
 
-`.github/workflows/windows-installer.yml` builds both the Windows x64 NSIS installer and Debian `.deb`. Push a version tag such as `v2.079`, or open **Actions → Build Z Code Production Installers → Run workflow**. Download `z-code-windows-x64-installer` and `z-code-debian-installer` from that run's artifacts.
+`.github/workflows/windows-installer.yml` builds both the Windows x64 NSIS installer and Debian `.deb` when app files or the workflow are pushed to `main`. It can also be started from **Actions → Build Z Code Production Installers → Run workflow**. Download `z-code-windows-x64-installer` and `z-code-debian-installer` from that run's artifacts.
 
 ## Product details
 

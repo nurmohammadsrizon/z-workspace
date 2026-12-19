@@ -226,7 +226,13 @@ void TerminalWidget::startShell()
     // working directory inherited by the application shortcut.
     m_shellProcess->setWorkingDirectory(QDir::homePath());
     m_shellProcess->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
-        args->flags |= CREATE_NO_WINDOW;
+        // Keep a real, hidden console attached to this shell. Windows server
+        // reloaders (including Uvicorn) use console control events to restart
+        // child workers; CREATE_NO_WINDOW prevents those events from working.
+        args->flags &= ~DWORD(CREATE_NO_WINDOW);
+        args->flags |= CREATE_NEW_CONSOLE;
+        args->startupInfo->dwFlags |= STARTF_USESHOWWINDOW;
+        args->startupInfo->wShowWindow = SW_HIDE;
     });
     m_shellProcess->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_shellProcess, &QProcess::readyReadStandardOutput, this, &TerminalWidget::readOutput);

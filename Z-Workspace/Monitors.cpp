@@ -79,8 +79,8 @@ void drawGraph(QPainter& p, const QRectF& r, const QVector<float>& h, const QCol
 // ───────────────────────────── SysMonitor ─────────────────────────────
 
 SysMonitor::SysMonitor(QWidget* parent) : QOpenGLWidget(parent) {
-    m_frameTimer.setInterval(66);
-    m_sampleTimer.setInterval(1000);
+    m_frameTimer.setInterval(250);
+    m_sampleTimer.setInterval(1500);
     connect(&m_frameTimer, &QTimer::timeout, this, [this] { frame(); });
     connect(&m_sampleTimer, &QTimer::timeout, this, [this] { sample(); });
     m_clock.start();
@@ -402,6 +402,7 @@ void SysMonitor::paintEvent(QPaintEvent*) {
 // ───────────────────────────── RadarWidget ─────────────────────────────
 
 RadarWidget::RadarWidget(QWidget* parent) : QOpenGLWidget(parent) {
+    m_timer.setInterval(120);
     m_lastPing.start();
     for (int i = 0; i < 4; ++i) addBlip();
     connect(&m_timer, &QTimer::timeout, this, [this] { tick(); });

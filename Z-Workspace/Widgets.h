@@ -3,7 +3,6 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QTimer>
-#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 class QSizeGrip;
@@ -29,7 +28,7 @@ private:
     QPropertyAnimation* m_anim;
 };
 
-// Panel with chamfered border, header strip, corner brackets and a light sweep running along the top edge.
+// Static panel with a chamfered border, header strip, and corner brackets.
 class HudPanel : public QFrame {
     Q_OBJECT
 public:
@@ -38,23 +37,17 @@ public:
 
 protected:
     void paintEvent(QPaintEvent*) override;
-    void showEvent(QShowEvent*) override;
-    void hideEvent(QHideEvent*) override;
 
 private:
     QString m_title;
     QVBoxLayout* m_body;
-    QVariantAnimation* m_anim;
-    qreal m_phase = 0;
-    qreal m_offset = 0;
 };
 
-// Custom frameless-window title bar with a glitching logo.
+// Custom frameless-window title bar with a static logo.
 class TitleBar : public QWidget {
     Q_OBJECT
 public:
     explicit TitleBar(QWidget* parent = nullptr);
-    void glitch(int ms = 350);
 
 signals:
     void minimizeClicked();
@@ -65,11 +58,6 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
-
-private:
-    QTimer m_timer;
-    int m_glitchLeft = 0;
-    qreal m_t = 0;
 };
 
 class StatusStrip : public QWidget {
@@ -84,7 +72,6 @@ protected:
 
 private:
     QString m_cwd;
-    QTimer m_timer;
+    QTimer m_clockTimer;
     QSizeGrip* m_grip;
-    qreal m_t = 0;
 };

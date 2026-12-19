@@ -44,9 +44,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     stack->setStackingMode(QStackedLayout::StackAll);
     stack->setContentsMargins(0, 0, 0, 0);
 
-    m_matrix = new MatrixRain(m_root);
-    m_matrix->setIntensity(30);
-    stack->addWidget(m_matrix);
+    m_backdrop = new DashboardBackdrop(m_root);
+    stack->addWidget(m_backdrop);
 
     auto *content = new QWidget(m_root);
     content->setAttribute(Qt::WA_TranslucentBackground);
@@ -104,7 +103,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         m_titleBar->setVisible(!focused);
         m_status->setVisible(!focused);
         updateAnimationLoad();
-        updateQuietArea();
     });
     m_pages->addWidget(editorPanel);
 
@@ -201,7 +199,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(m_titleBar, &TitleBar::closeClicked, this, &QWidget::close);
     connect(m_pages, &QStackedWidget::currentChanged, this, [this](int) {
         m_activePage = m_pages->currentWidget();
-        updateQuietArea();
         updateAnimationLoad();
     });
     auto *terminalFocus = new QShortcut(QKeySequence(Qt::Key_F10), this);
@@ -217,10 +214,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     systemShortcut->setContext(Qt::ApplicationShortcut);
     connect(systemShortcut, &QShortcut::activated, this, [this] { showTool(2); });
 
-    connect(&Theme::I(), &Theme::changed, this, [this] {
-        m_titleBar->glitch(220);
-        m_matrix->burst();
-    });
     connect(qApp, &QApplication::focusChanged, this, [this] { updateAnimationLoad(); });
     setStyleSheet("QMainWindow { background:#050817; }");
     showTool(0);
@@ -233,7 +226,6 @@ void MainWindow::showTool(int index)
     for (int i = 0; i < m_toolButtons.size(); ++i) m_toolButtons[i]->setChecked(i == index);
     m_activePage = m_pages->currentWidget();
     if (index == 1 && m_terminal) m_terminal->focusInput();
-    updateQuietArea();
 }
 
 TerminalWidget* MainWindow::createTerminalTab(bool activate)
@@ -321,42 +313,33 @@ void MainWindow::toggleTerminalFocus()
     if (m_terminalFocused) {
         m_lastWindowGeometry = geometry();
         m_wasMaximized = isMaximized();
-        m_matrix->setIntensity(50);
         showFullScreen();
     } else {
         showNormal();
         if (m_wasMaximized) showMaximized();
         else if (m_lastWindowGeometry.isValid()) setGeometry(m_lastWindowGeometry);
-        m_matrix->setIntensity(30);
     }
 }
 
 void MainWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
-    if (event->type() == QEvent::WindowStateChange) {
+    if (event->type() == QEvent::WindowStateChange || event->type() == QEvent::ActivationChange) {
         updateAnimationLoad();
     }
-}
-
-void MainWindow::updateQuietArea()
-{
-    if (!m_activePage || !m_matrix) return;
-    m_matrix->setQuietRect(QRect(m_activePage->mapTo(m_root, QPoint(0, 0)), m_activePage->size()));
 }
 
 void MainWindow::updateAnimationLoad()
 {
     QWidget *focus = QApplication::focusWidget();
     const bool typing = focus && m_activePage && m_activePage->isAncestorOf(focus);
-    m_matrix->setFrameInterval(typing ? 100 : 66);
-    const bool systemPageActive = m_pages && m_pages->currentIndex() == 2 && !isMinimized();
+    const bool systemPageActive = m_pages && m_pages->currentIndex() == 2 && !isMinimized() && isActiveWindow();
     if (m_monitor) {
-        m_monitor->setFrameInterval(typing ? 100 : 66);
+        m_monitor->setFrameInterval(typing ? 400 : 250);
         m_monitor->setActive(systemPageActive);
     }
     if (m_radar) {
-        m_radar->setFrameInterval(typing ? 100 : 66);
+        m_radar->setFrameInterval(typing ? 200 : 120);
         m_radar->setActive(systemPageActive);
     }
 }
