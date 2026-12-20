@@ -238,7 +238,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         settingsForm->addRow(toggle);
     };
     addVisibility("Navigation bar", true, [this](bool on) { m_navigation->setVisible(on); });
-    addVisibility("Status bar", true, [this](bool on) { m_status->setVisible(on); });
+    addVisibility("Status bar", true, [this](bool on) { if (m_status) m_status->setVisible(on); });
     addVisibility("Animated background", true, [this](bool on) { m_backdrop->setVisible(on); });
     addVisibility("Signal radar", true, [this](bool on) { if (m_radar && m_radar->parentWidget()) m_radar->parentWidget()->setVisible(on); });
     const QStringList toolVisibility{"Code editor", "Terminal", "System monitor", "Toolbox", "Web link", "API tester"};
@@ -254,6 +254,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     outer->addLayout(body, 1);
     m_status = new StatusStrip(content);
     m_status->setCwd(QDir::homePath());
+    m_status->setVisible(userSettings.value("visibility/Status bar", true).toBool());
     outer->addWidget(m_status);
 
     stack->addWidget(content);
