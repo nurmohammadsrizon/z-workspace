@@ -224,8 +224,8 @@ void WorkspaceEditor::openFile(const QString& rawPath) {
     if (bytes.contains('\0')) return;
 
     auto* editor = new CodeEditor(this);
-    QFont mono("Cascadia Code"); mono.setStyleHint(QFont::Monospace, QFont::PreferAntialias); mono.setPointSize(10);
-    editor->setFont(mono);
+    if (m_editorFont.family().isEmpty()) { m_editorFont = QFont("Cascadia Code"); m_editorFont.setStyleHint(QFont::Monospace, QFont::PreferAntialias); m_editorFont.setPointSize(10); }
+    editor->setFont(m_editorFont);
     editor->setStyleSheet("QPlainTextEdit { background:#020714; color:#d8fbff; border:0; selection-background-color:rgba(255,42,109,150); }");
     editor->configureForSuffix(QFileInfo(path).suffix());
     editor->setPlainText(QString::fromUtf8(bytes));
@@ -261,6 +261,11 @@ void WorkspaceEditor::openFile(const QString& rawPath) {
         }
     });
     editor->setFocus();
+}
+
+void WorkspaceEditor::setEditorFont(const QFont& font) {
+    m_editorFont = font;
+    for (auto* editor : findChildren<CodeEditor*>()) editor->setFont(m_editorFont);
 }
 
 void WorkspaceEditor::saveCurrent() {

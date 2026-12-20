@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QWidget>
+#include <QFont>
 
 class QTreeView;
 class QFileSystemModel;
@@ -15,6 +16,7 @@ public:
     explicit WorkspaceEditor(QWidget* parent = nullptr);
     QString workspacePath() const { return m_workspace; }
     void openFile(const QString& path);
+    void setEditorFont(const QFont& font);
 
 signals:
     void focusModeChanged(bool enabled);
@@ -36,4 +38,5 @@ private:
     QLabel* m_fileStatus = nullptr;
     QPushButton* m_focusButton = nullptr;
     bool m_focusMode = false;
+    QFont m_editorFont;
 };

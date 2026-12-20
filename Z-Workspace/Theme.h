@@ -30,6 +30,14 @@ public:
         return true;
     }
 
+    bool setPrimary(const QColor& color) {
+        if (!color.isValid()) return false;
+        primary = color;
+        name = QStringLiteral("custom");
+        emit changed();
+        return true;
+    }
+
 signals:
     void changed();
 

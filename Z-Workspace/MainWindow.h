@@ -16,6 +16,7 @@ class QStackedWidget;
 class NeonButton;
 class QPropertyAnimation;
 class QTabWidget;
+class WorkspaceEditor;
 
 class MainWindow : public QMainWindow
 {
@@ -55,5 +56,6 @@ private:
     int m_terminalSequence = 0;
     bool m_terminalFocused = false;
     bool m_wasMaximized = false;
+    WorkspaceEditor *m_workspaceEditor = nullptr;
     QRect m_lastWindowGeometry;
 };

@@ -11,6 +11,9 @@
 #include "WorkspaceEditor.h"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QComboBox>
 #include <QDir>
 #include <QEvent>
 #include <QGraphicsBlurEffect>
@@ -20,6 +23,11 @@
 #include <QKeySequence>
 #include <QPropertyAnimation>
 #include <QPushButton>
+#include <QFontComboBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QSettings>
+#include <QSpinBox>
 #include <QShortcut>
 #include <QStackedLayout>
 #include <QStackedWidget>
@@ -68,7 +76,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* navItems = new QVBoxLayout;
     navItems->setContentsMargins(0, 0, 0, 0);
     navItems->setSpacing(7);
-    const QStringList toolNames{"⌘  CODE EDITOR", "▸  TERMINAL", "◉  SYSTEM", "▤  TOOLBOX", "◎  WEB LINK", "⇄  API TESTER"};
+    const QStringList toolNames{"⌘  CODE EDITOR", "▸  TERMINAL", "◉  SYSTEM", "▤  TOOLBOX", "◎  WEB LINK", "⇄  API TESTER", "⚙  SETTINGS"};
     for (int i = 0; i < toolNames.size(); ++i) {
         auto* button = new NeonButton(toolNames[i], navPanel);
         button->setCheckable(true);
@@ -96,9 +104,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* editorPanel = new HudPanel("PROJECT WORKSPACE  //  EDITOR", content);
     editorPanel->body()->setContentsMargins(8, 34, 8, 8);
     editorPanel->body()->setSpacing(0);
-    auto* workspaceEditor = new WorkspaceEditor(editorPanel);
-    editorPanel->body()->addWidget(workspaceEditor);
-    connect(workspaceEditor, &WorkspaceEditor::focusModeChanged, this, [this](bool focused) {
+    m_workspaceEditor = new WorkspaceEditor(editorPanel);
+    editorPanel->body()->addWidget(m_workspaceEditor);
+    connect(m_workspaceEditor, &WorkspaceEditor::focusModeChanged, this, [this](bool focused) {
         m_navigation->setVisible(!focused);
         m_titleBar->setVisible(!focused);
         m_status->setVisible(!focused);
@@ -166,9 +174,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* toolsPanel = new HudPanel("SYSTEM TOOLBOX  //  NETWORK  //  PROCESSES  //  FILES", content);
     auto* operationsPanel = new OperationsPanel(toolsPanel);
     toolsPanel->body()->addWidget(operationsPanel);
-    connect(operationsPanel, &OperationsPanel::openFileRequested, this, [this, workspaceEditor](const QString& path) {
+    connect(operationsPanel, &OperationsPanel::openFileRequested, this, [this](const QString& path) {
         showTool(0);
-        workspaceEditor->openFile(path);
+        m_workspaceEditor->openFile(path);
     });
     m_pages->addWidget(toolsPanel);
 
@@ -181,6 +189,66 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     apiPanel->body()->setSpacing(0);
     apiPanel->body()->addWidget(new ApiTesterPanel(apiPanel));
     m_pages->addWidget(apiPanel);
+
+    auto* settingsPanel = new HudPanel("APPLICATION SETTINGS", content);
+    auto* settingsForm = new QFormLayout;
+    settingsForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    settingsForm->setFormAlignment(Qt::AlignTop);
+    settingsForm->setVerticalSpacing(14);
+    auto* fontFamily = new QFontComboBox(settingsPanel);
+    auto* fontSize = new QSpinBox(settingsPanel);
+    fontSize->setRange(7, 36);
+    fontSize->setSuffix(" pt");
+    QSettings userSettings;
+    fontFamily->setCurrentFont(QFont(userSettings.value("editor/fontFamily", "Cascadia Code").toString()));
+    fontSize->setValue(userSettings.value("editor/fontSize", 10).toInt());
+    auto applyEditorFont = [this, fontFamily, fontSize] {
+        QFont font = fontFamily->currentFont();
+        font.setStyleHint(QFont::Monospace, QFont::PreferAntialias);
+        font.setPointSize(fontSize->value());
+        m_workspaceEditor->setEditorFont(font);
+        QSettings().setValue("editor/fontFamily", font.family());
+        QSettings().setValue("editor/fontSize", font.pointSize());
+    };
+    connect(fontFamily, &QFontComboBox::currentFontChanged, this, [applyEditorFont](const QFont&) { applyEditorFont(); });
+    connect(fontSize, QOverload<int>::of(&QSpinBox::valueChanged), this, [applyEditorFont](int) { applyEditorFont(); });
+    settingsForm->addRow("Editor font", fontFamily);
+    settingsForm->addRow("Font size", fontSize);
+    applyEditorFont();
+
+    auto* colorButton = new QPushButton("Choose accent color…", settingsPanel);
+    colorButton->setStyleSheet("color:#e8fbff; background:#102237; padding:8px; border:1px solid #00f0ff;");
+    settingsForm->addRow("Application accent", colorButton);
+    const QColor storedAccent(userSettings.value("appearance/accent", "#00f0ff").toString());
+    Theme::I().setPrimary(storedAccent.isValid() ? storedAccent : QColor("#00f0ff"));
+    connect(colorButton, &QPushButton::clicked, this, [this, colorButton] {
+        const QColor color = QColorDialog::getColor(Theme::I().primary, this, "Choose application accent", QColorDialog::ShowAlphaChannel);
+        if (!color.isValid()) return;
+        Theme::I().setPrimary(color);
+        colorButton->setText("Accent: " + color.name(QColor::HexArgb));
+        colorButton->setStyleSheet(QString("color:#e8fbff; background:#102237; padding:8px; border:2px solid %1;").arg(color.name()));
+        QSettings().setValue("appearance/accent", color.name(QColor::HexArgb));
+    });
+
+    auto addVisibility = [&](const QString& label, bool initial, auto setter) {
+        auto* toggle = new QCheckBox(label, settingsPanel);
+        toggle->setChecked(userSettings.value("visibility/" + label, initial).toBool());
+        setter(toggle->isChecked());
+        connect(toggle, &QCheckBox::toggled, this, [setter, label](bool checked) { setter(checked); QSettings().setValue("visibility/" + label, checked); });
+        settingsForm->addRow(toggle);
+    };
+    addVisibility("Navigation bar", true, [this](bool on) { m_navigation->setVisible(on); });
+    addVisibility("Status bar", true, [this](bool on) { m_status->setVisible(on); });
+    addVisibility("Animated background", true, [this](bool on) { m_backdrop->setVisible(on); });
+    addVisibility("Signal radar", true, [this](bool on) { if (m_radar && m_radar->parentWidget()) m_radar->parentWidget()->setVisible(on); });
+    const QStringList toolVisibility{"Code editor", "Terminal", "System monitor", "Toolbox", "Web link", "API tester"};
+    for (int i = 0; i < toolVisibility.size(); ++i) {
+        const int index = i;
+        addVisibility("Show " + toolVisibility[i], true, [this, index](bool on) { m_toolButtons[index]->setVisible(on); });
+    }
+    settingsPanel->body()->addLayout(settingsForm);
+    settingsPanel->body()->addStretch();
+    m_pages->addWidget(settingsPanel);
 
     body->addWidget(m_pages, 1);
     outer->addLayout(body, 1);
@@ -213,6 +281,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto *systemShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+3")), this);
     systemShortcut->setContext(Qt::ApplicationShortcut);
     connect(systemShortcut, &QShortcut::activated, this, [this] { showTool(2); });
+    auto *settingsShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Comma")), this);
+    settingsShortcut->setContext(Qt::ApplicationShortcut);
+    connect(settingsShortcut, &QShortcut::activated, this, [this] { showTool(6); });
 
     connect(qApp, &QApplication::focusChanged, this, [this] { updateAnimationLoad(); });
     setStyleSheet("QMainWindow { background:#050817; }");
