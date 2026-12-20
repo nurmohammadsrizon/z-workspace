@@ -66,13 +66,34 @@ QStringList projectPythonInterpreters(const QString& projectDir) {
         if (!settingsDir.cdUp() || settingsDir.absolutePath() == before) break;
     }
 
+    // Prefer the project's own environment over whichever global Python happens
+    // to appear first on PATH. This is where pip-installed project packages live.
+    result << virtualEnvInterpreters;
+
     for (const QString& name : {QStringLiteral("python"), QStringLiteral("python3"), QStringLiteral("python.exe"), QStringLiteral("python3.exe")}) {
         const QString python = QStandardPaths::findExecutable(name);
         if (!python.isEmpty()) result << python;
     }
-    // Workspace virtual environments are also searched directly below, but
-    // their interpreter paths help resolve custom sys.path entries.
-    result << virtualEnvInterpreters;
+#ifdef Q_OS_WIN
+    // Windows users commonly install Python through the launcher and do not add
+    // python.exe itself to PATH. Ask the launcher for its registered runtimes.
+    const QString launcher = QStandardPaths::findExecutable("py.exe");
+    if (!launcher.isEmpty()) {
+        QProcess process;
+        process.start(launcher, {"-0p"});
+        if (process.waitForFinished(1200) && process.exitCode() == 0) {
+            static const QRegularExpression interpreterPath("([A-Za-z]:\\\\.*?pythonw?\\.exe)\\s*$",
+                QRegularExpression::CaseInsensitiveOption);
+            const QString output = QString::fromLocal8Bit(process.readAllStandardOutput());
+            auto lines = output.split('\n', Qt::SkipEmptyParts);
+            for (const QString& line : lines) {
+                const auto match = interpreterPath.match(line.trimmed());
+                if (match.hasMatch() && QFileInfo(match.captured(1)).isFile())
+                    result << QFileInfo(match.captured(1)).absoluteFilePath();
+            }
+        }
+    }
+#endif
     result.removeDuplicates();
     return result;
 }
@@ -86,16 +107,28 @@ QStringList pythonImportPaths(const QString& projectDir) {
     const QString script = "import sys; print('\\n'.join(p for p in sys.path if p))";
     int examined = 0;
     for (const QString& python : projectPythonInterpreters(projectDir)) {
-        if (examined >= 4) break;
+        if (examined >= 2) break;
         ++examined;
         QProcess process;
         process.start(python, {"-c", script});
-        if (!process.waitForFinished(700) || process.exitCode() != 0) continue;
-        for (const QString& path : QString::fromLocal8Bit(process.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts))
+        if (!process.waitForFinished(1200)) {
+            process.kill();
+            process.waitForFinished(100);
+            continue;
+        }
+        if (process.exitCode() != 0) continue;
+        for (QString path : QString::fromLocal8Bit(process.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts)) {
+            path = path.trimmed(); // QProcess retains the Windows CR from Python's CRLF output.
             if (QFileInfo(path).isDir()) result << QFileInfo(path).absoluteFilePath();
+        }
+        // The selected project's interpreter is authoritative. Avoid starting
+        // several Python runtimes on the editor thread once one succeeded.
+        if (!result.isEmpty()) break;
     }
     result.removeDuplicates();
-    cache.insert(key, result);
+    // A missing interpreter can be installed or activated while Z Code is open;
+    // don't cache that empty result for the lifetime of the editor.
+    if (!result.isEmpty()) cache.insert(key, result);
     return result;
 }
 
@@ -460,6 +493,10 @@ QStringList keywords(Lang lang) {
 }
 } // namespace
 
+QStringList CodeIntel::pythonInterpreters(const QString& projectDir) {
+    return projectPythonInterpreters(projectDir);
+}
+
 // ───────────────────────── Setup ─────────────────────────
 
 CodeIntel::Lang CodeIntel::langForSuffix(const QString& raw) {
@@ -471,6 +508,10 @@ CodeIntel::Lang CodeIntel::langForSuffix(const QString& raw) {
     if (QStringList{"js", "mjs", "cjs", "jsx", "ts", "tsx"}.contains(s)) return Lang::JavaScript;
     if (QStringList{"html", "htm", "xhtml"}.contains(s)) return Lang::Html;
     if (QStringList{"css", "scss", "sass", "less"}.contains(s)) return Lang::Css;
+    if (QStringList{"go", "rs", "php", "rb", "kt", "kts", "swift", "cs", "fs", "fsx", "scala", "sc",
+                    "lua", "sh", "bash", "zsh", "sql", "r", "pl", "dart", "ex", "exs", "erl", "hs",
+                    "clj", "cljs", "groovy", "vue", "svelte", "astro", "json", "jsonc", "yaml", "yml",
+                    "toml", "md", "markdown"}.contains(s)) return Lang::Generic;
     return Lang::Unknown;
 }
 
@@ -502,8 +543,6 @@ void CodeIntel::reindex(const QString& text) {
     m_modules.clear();
     m_aliases.clear();
     m_words.clear();
-    if (m_lang == Lang::Unknown) return;
-
     m_clean = stripCode(text, m_lang);
     const FileIndex self = parse(text, m_dir, m_lang);
 
@@ -561,7 +600,7 @@ void CodeIntel::reindex(const QString& text) {
     m_aliases = self.aliases;
 
     // Every identifier in the document is also offered (like VS Code's word-based suggestions).
-    static const QRegularExpression word("\\b[A-Za-z_][A-Za-z0-9_]{2,}\\b");
+    static const QRegularExpression word("\\b[A-Za-z_][A-Za-z0-9_]*\\b");
     QSet<QString> words;
     auto it = word.globalMatch(m_clean);
     while (it.hasNext() && words.size() < 3000) words.insert(it.next().captured());
@@ -1270,14 +1309,20 @@ void CodeIntel::parseHtmlCss(const QString& raw, const QString& dir, Lang lang, 
         QString htmlSource = raw;
         htmlSource.remove(QRegularExpression("<!--[\\s\\S]*?-->") );
         static const QStringList tags{
-            "a", "article", "aside", "audio", "button", "canvas", "caption", "code", "div", "em", "fieldset", "footer",
-            "form", "h1", "h2", "h3", "head", "header", "html", "iframe", "img", "input", "label", "li", "link", "main",
-            "meta", "nav", "ol", "option", "p", "script", "section", "select", "small", "source", "span", "strong", "style",
-            "table", "tbody", "td", "textarea", "th", "thead", "title", "tr", "ul", "video"
+            "a", "abbr", "address", "area", "article", "aside", "audio", "b", "base", "blockquote", "body", "br", "button",
+            "canvas", "caption", "cite", "code", "col", "colgroup", "data", "datalist", "dd", "del", "details", "dfn", "dialog",
+            "div", "dl", "dt", "em", "embed", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5",
+            "h6", "head", "header", "hr", "html", "i", "iframe", "img", "input", "ins", "kbd", "label", "legend", "li", "link",
+            "main", "map", "mark", "meta", "meter", "nav", "noscript", "object", "ol", "optgroup", "option", "output", "p", "param",
+            "picture", "pre", "progress", "q", "rp", "rt", "ruby", "s", "samp", "script", "search", "section", "select", "slot",
+            "small", "source", "span", "strong", "style", "sub", "summary", "sup", "table", "tbody", "td", "template", "textarea",
+            "tfoot", "th", "thead", "time", "title", "tr", "track", "u", "ul", "var", "video", "wbr"
         };
         static const QStringList attributes{
-            "alt", "aria-label", "autofocus", "class", "disabled", "for", "href", "id", "name", "placeholder", "rel", "role",
-            "src", "style", "tabindex", "target", "title", "type", "value"
+            "accept", "action", "alt", "aria-label", "autofocus", "checked", "class", "cols", "colspan", "controls",
+            "disabled", "download", "for", "height", "hidden", "href", "id", "max", "maxlength", "method", "min", "multiple",
+            "name", "placeholder", "readonly", "rel", "required", "role", "rows", "rowspan", "selected", "src", "srcset", "style",
+            "tabindex", "target", "title", "type", "value", "width"
         };
         for (const QString& tag : tags) addNamed(tag, "tag");
         for (const QString& attr : attributes) addNamed(attr, "attribute");

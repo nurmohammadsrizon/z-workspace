@@ -4,6 +4,7 @@
 
 #include <QAbstractItemView>
 #include <QCompleter>
+#include <QDir>
 #include <QFileInfo>
 #include <QCoreApplication>
 #include <QKeyEvent>
@@ -608,6 +609,29 @@ bool CodeEditor::handleQuote(QChar quote) {
     return true;
 }
 
+bool CodeEditor::handleHtmlTagClose() {
+    QTextCursor cursor = textCursor();
+    if (cursor.hasSelection()) return false;
+    const QString before = cursor.block().text().left(cursor.positionInBlock());
+    static const QRegularExpression openingTag("<([A-Za-z][A-Za-z0-9:_-]*)(?:\\s[^<>]*)?$");
+    const auto match = openingTag.match(before);
+    if (!match.hasMatch() || before.trimmed().endsWith('/')) return false;
+
+    const QString tag = match.captured(1).toLower();
+    static const QSet<QString> voidTags{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+                                        "param", "source", "track", "wbr"};
+    if (voidTags.contains(tag)) {
+        cursor.insertText(">");
+        return true;
+    }
+
+    const QString closing = "</" + match.captured(1) + ">";
+    cursor.insertText(">" + closing);
+    cursor.movePosition(QTextCursor::Left, QTextCursor::MoveAnchor, closing.size());
+    setTextCursor(cursor);
+    return true;
+}
+
 void CodeEditor::toggleComment() {
     QTextCursor cursor = textCursor();
     QTextBlock first = document()->findBlock(cursor.selectionStart());
@@ -684,8 +708,24 @@ void CodeEditor::keyPressEvent(QKeyEvent* event) {
     // While the suggestion list is open, these keys belong to it (Enter/Tab accept, Esc closes).
     if (m_completer->popup()->isVisible()) {
         switch (event->key()) {
-        case Qt::Key_Enter: case Qt::Key_Return: case Qt::Key_Tab: case Qt::Key_Escape: case Qt::Key_Backtab:
-            event->ignore();
+        case Qt::Key_Enter: case Qt::Key_Return: case Qt::Key_Tab: {
+            QModelIndex current = m_completer->popup()->currentIndex();
+            if (!current.isValid() && m_completer->completionCount() > 0)
+                current = m_completer->completionModel()->index(0, 0);
+            if (current.isValid()) insertCompletion(current);
+            event->accept();
+            return;
+        }
+        case Qt::Key_Escape:
+            hideCompletion();
+            event->accept();
+            return;
+        case Qt::Key_Backtab:
+            if (m_completer->completionCount() > 0) {
+                const int row = qMax(0, m_completer->popup()->currentIndex().row() - 1);
+                m_completer->popup()->setCurrentIndex(m_completer->completionModel()->index(row, 0));
+            }
+            event->accept();
             return;
         default: break;
         }
@@ -710,7 +750,9 @@ void CodeEditor::keyPressEvent(QKeyEvent* event) {
     editKey(event);
 
     const QString text = event->text();
-    const bool typed = !text.isEmpty() && (text.front().isLetterOrNumber() || text == "_" || text == "$" || text == "." || text == "#" || text == "<" || text == ">" || text == ":");
+    const bool html = m_intel.lang() == CodeIntel::Lang::Html;
+    const bool typed = !text.isEmpty() && (text.front().isLetterOrNumber() || text == "_" || text == "$" || text == "." || text == "#" || text == "<" || text == ">" || text == ":" ||
+        (html && (text == "/" || text == " ")));
     if (event->modifiers() & (Qt::ControlModifier | Qt::AltModifier)) { hideCompletion(); return; }
     if (typed || (event->key() == Qt::Key_Backspace && m_completer->popup()->isVisible())) triggerCompletion(false);
     else if (!text.isEmpty() || event->key() == Qt::Key_Left || event->key() == Qt::Key_Right || event->key() == Qt::Key_Home || event->key() == Qt::Key_End) hideCompletion();
@@ -733,6 +775,7 @@ void CodeEditor::editKey(QKeyEvent* event) {
     const QString text = event->text();
     if (text.size() == 1 && !ctrl && !alt) {
         const QChar c = text.front();
+        if (c == '>' && m_intel.lang() == CodeIntel::Lang::Html && handleHtmlTagClose()) return;
         if (isOpener(c) && handleOpening(c, closerFor(c))) return;
         if (isCloser(c) && handleClosing(c)) return;
         if ((c == '"' || c == '\'' || c == '`') && handleQuote(c)) return;
@@ -793,6 +836,19 @@ QString CodeEditor::expressionBefore(const QString& line, int opColumn) const {
 
 void CodeEditor::startLanguageServer() {
     if (m_languageServer) return;
+    const QFileInfo file(m_filePath);
+    QString projectRoot = file.absolutePath();
+    QDir scan(projectRoot);
+    for (int depth = 0; depth < 16; ++depth) {
+        const QStringList markers{".git", "pyproject.toml", "setup.py", "requirements.txt", "package.json", "CMakeLists.txt"};
+        bool found = false;
+        for (const QString& marker : markers) {
+            if (QFileInfo(scan.absoluteFilePath(marker)).exists()) { found = true; break; }
+        }
+        if (found) { projectRoot = scan.absolutePath(); break; }
+        const QString before = scan.absolutePath();
+        if (!scan.cdUp() || scan.absolutePath() == before) break;
+    }
     QString executable;
     QStringList arguments;
     if (m_intel.lang() == CodeIntel::Lang::Cpp || m_intel.lang() == CodeIntel::Lang::C) {
@@ -804,12 +860,21 @@ void CodeEditor::startLanguageServer() {
         else {
             executable = QStandardPaths::findExecutable("pylsp");
             if (executable.isEmpty()) executable = QStandardPaths::findExecutable("jedi-language-server");
+            // The selected project interpreter may have python-lsp-server
+            // installed even when its Scripts folder is not on the app PATH.
+            if (executable.isEmpty()) {
+                const QStringList interpreters = CodeIntel::pythonInterpreters(projectRoot);
+                if (!interpreters.isEmpty()) {
+                    executable = interpreters.first();
+                    arguments = {"-m", "pylsp"};
+                }
+            }
         }
     } else return;
     if (executable.isEmpty()) return;
 
     m_languageServer = new QProcess(this);
-    m_languageServer->setWorkingDirectory(QFileInfo(m_filePath).absolutePath());
+    m_languageServer->setWorkingDirectory(projectRoot);
     m_languageServer->setProcessChannelMode(QProcess::SeparateChannels);
     connect(m_languageServer, &QProcess::readyReadStandardOutput, this, &CodeEditor::readLanguageServerOutput);
     connect(m_languageServer, &QProcess::readyReadStandardError, m_languageServer, [this] {
@@ -828,8 +893,7 @@ void CodeEditor::startLanguageServer() {
     m_languageServer->start(executable, arguments);
     if (!m_languageServer->waitForStarted(1000)) return;
 
-    const QFileInfo file(m_filePath);
-    const QString root = QUrl::fromLocalFile(file.absolutePath()).toString();
+    const QString root = QUrl::fromLocalFile(projectRoot).toString();
     const QJsonObject completionItem{{"snippetSupport", false}, {"documentationFormat", QJsonArray{"plaintext"}}};
     const QJsonObject completion{{"completionItem", completionItem}};
     const QJsonObject textDocumentCapabilities{{"completion", completion}};
@@ -838,7 +902,7 @@ void CodeEditor::startLanguageServer() {
         {"processId", QCoreApplication::applicationPid()},
         {"rootUri", root},
         {"capabilities", capabilities},
-        {"workspaceFolders", QJsonArray{QJsonObject{{"uri", root}, {"name", file.fileName()}}}}
+        {"workspaceFolders", QJsonArray{QJsonObject{{"uri", root}, {"name", QFileInfo(projectRoot).fileName()}}}}
     };
     sendLspMessage({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"}, {"params", params}});
 }
@@ -1135,6 +1199,10 @@ void CodeEditor::triggerCompletion(bool manual) {
                                (css && before.lastIndexOf("/*") > before.lastIndexOf("*/"));
     if (markupComment || (inCommentOrString(line.left(start)) && !htmlClassValue && !htmlIdValue)) { hideCompletion(); return; }
     if (!prefix.isEmpty() && prefix.front().isDigit()) { hideCompletion(); return; }
+    // Do not query an old project/package index while the debounced reindex is
+    // still running. The timer will reopen suggestions as soon as the fresh
+    // index is ready.
+    if (!manual && m_intel.isStale()) { hideCompletion(); return; }
     // Manual completion refreshes package and dependency indexes immediately;
     // automatic typing uses the debounced reindex timer above.
     if (manual) {
@@ -1152,7 +1220,7 @@ void CodeEditor::triggerCompletion(bool manual) {
             if (htmlClassValue) context = "class";
             else if (htmlIdValue) context = "id";
             else if (insideTag && QRegularExpression("<\\s*[A-Za-z][\\w:-]*\\s+[^>]*$").match(before).hasMatch()) context = "attribute";
-            else if (insideTag && QRegularExpression("<\\s*/?\\s*[A-Za-z_:-]*$").match(before).hasMatch()) context = "tag";
+            else if (insideTag && QRegularExpression("<\\s*/?\\s*[A-Za-z_][\\w:-]*$").match(before).hasMatch()) context = "tag";
         } else {
             const int lastOpen = before.lastIndexOf('{');
             const int lastClose = before.lastIndexOf('}');
@@ -1189,6 +1257,10 @@ void CodeEditor::triggerCompletion(bool manual) {
         if (start >= 2 && (line.mid(start - 2, 2) == "->" || line.mid(start - 2, 2) == "::")) m_lspMemberContext = true;
         if (!m_languageServer) startLanguageServer();
         requestLanguageServerCompletion();
+    } else if (lang == CodeIntel::Lang::Unknown) {
+        QVector<CodeSymbol> items = m_intel.generalCompletions();
+        showCompletionItems(items, prefix, manual, !op.isEmpty());
+        return;
     }
 
     QVector<CodeSymbol> items;

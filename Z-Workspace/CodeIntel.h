@@ -20,9 +20,10 @@ struct CodeSymbol {
 // available, so member and markup completions work without a language server.
 class CodeIntel {
 public:
-    enum class Lang { Unknown, C, Cpp, Java, Python, JavaScript, Html, Css };
+    enum class Lang { Unknown, C, Cpp, Java, Python, JavaScript, Html, Css, Generic };
 
     static Lang langForSuffix(const QString& suffix);
+    static QStringList pythonInterpreters(const QString& projectDir);
     void setFile(const QString& path);
     Lang lang() const { return m_lang; }
 

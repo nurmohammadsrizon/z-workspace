@@ -75,6 +75,7 @@ private:
     bool handleOpening(QChar open, QChar close);
     bool handleClosing(QChar close);
     bool handleQuote(QChar quote);
+    bool handleHtmlTagClose();
     void toggleComment();
     void duplicateLine();
     void moveLines(int direction);
