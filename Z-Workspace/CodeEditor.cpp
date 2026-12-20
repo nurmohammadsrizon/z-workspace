@@ -840,7 +840,8 @@ void CodeEditor::startLanguageServer() {
     QString projectRoot = file.absolutePath();
     QDir scan(projectRoot);
     for (int depth = 0; depth < 16; ++depth) {
-        const QStringList markers{".git", "pyproject.toml", "setup.py", "requirements.txt", "package.json", "CMakeLists.txt"};
+        const QStringList markers{".git", "pyproject.toml", "setup.py", "requirements.txt", "package.json", "tsconfig.json",
+                                  "Cargo.toml", "go.mod", "CMakeLists.txt"};
         bool found = false;
         for (const QString& marker : markers) {
             if (QFileInfo(scan.absoluteFilePath(marker)).exists()) { found = true; break; }
@@ -851,26 +852,36 @@ void CodeEditor::startLanguageServer() {
     }
     QString executable;
     QStringList arguments;
-    if (m_intel.lang() == CodeIntel::Lang::Cpp || m_intel.lang() == CodeIntel::Lang::C) {
+    const QString suffix = file.suffix().toLower();
+    if (QStringList{"c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx"}.contains(suffix)) {
         executable = QStandardPaths::findExecutable("clangd");
         arguments = {"--header-insertion=never", "--limit-results=500"};
-    } else if (m_intel.lang() == CodeIntel::Lang::Python) {
+    } else if (QStringList{"py", "pyw", "pyi"}.contains(suffix)) {
         executable = QStandardPaths::findExecutable("pyright-langserver");
         if (!executable.isEmpty()) arguments = {"--stdio"};
         else {
             executable = QStandardPaths::findExecutable("pylsp");
             if (executable.isEmpty()) executable = QStandardPaths::findExecutable("jedi-language-server");
-            // The selected project interpreter may have python-lsp-server
-            // installed even when its Scripts folder is not on the app PATH.
             if (executable.isEmpty()) {
                 const QStringList interpreters = CodeIntel::pythonInterpreters(projectRoot);
-                if (!interpreters.isEmpty()) {
-                    executable = interpreters.first();
-                    arguments = {"-m", "pylsp"};
-                }
+                if (!interpreters.isEmpty()) { executable = interpreters.first(); arguments = {"-m", "pylsp"}; }
             }
         }
-    } else return;
+    } else if (QStringList{"js", "jsx", "mjs", "cjs", "ts", "tsx"}.contains(suffix)) {
+        executable = QStandardPaths::findExecutable("typescript-language-server");
+        if (!executable.isEmpty()) arguments = {"--stdio"};
+    } else if (suffix == "rs") executable = QStandardPaths::findExecutable("rust-analyzer");
+    else if (suffix == "go") executable = QStandardPaths::findExecutable("gopls");
+    else if (QStringList{"html", "htm", "xhtml"}.contains(suffix)) {
+        executable = QStandardPaths::findExecutable("vscode-html-language-server");
+        if (!executable.isEmpty()) arguments = {"--stdio"};
+    } else if (QStringList{"css", "scss", "less"}.contains(suffix)) {
+        executable = QStandardPaths::findExecutable("vscode-css-language-server");
+        if (!executable.isEmpty()) arguments = {"--stdio"};
+    } else if (QStringList{"json", "jsonc"}.contains(suffix)) {
+        executable = QStandardPaths::findExecutable("vscode-json-language-server");
+        if (!executable.isEmpty()) arguments = {"--stdio"};
+    }
     if (executable.isEmpty()) return;
 
     m_languageServer = new QProcess(this);
@@ -974,7 +985,12 @@ void CodeEditor::readLanguageServerOutput() {
         }
         if (id.toInt(-1) == 1 && message.contains("result")) {
             sendLspMessage({{"jsonrpc", "2.0"}, {"method", "initialized"}, {"params", QJsonObject{}}});
-            const QString languageId = m_intel.lang() == CodeIntel::Lang::Cpp ? "cpp" : m_intel.lang() == CodeIntel::Lang::Python ? "python" : "c";
+            const QString suffix = QFileInfo(m_filePath).suffix().toLower();
+            QString languageId = suffix;
+            if (QStringList{"cc", "cxx", "hpp", "hh", "hxx"}.contains(suffix)) languageId = "cpp";
+            else if (QStringList{"pyw", "pyi"}.contains(suffix)) languageId = "python";
+            else if (suffix == "jsx") languageId = "javascriptreact";
+            else if (suffix == "tsx") languageId = "typescriptreact";
             const QJsonObject item{{"uri", QUrl::fromLocalFile(m_filePath).toString()}, {"languageId", languageId},
                                    {"version", m_lspVersion}, {"text", toPlainText()}};
             sendLspMessage({{"jsonrpc", "2.0"}, {"method", "textDocument/didOpen"}, {"params", QJsonObject{{"textDocument", item}}}});
@@ -1098,7 +1114,8 @@ void CodeEditor::readLanguageServerOutput() {
             QString label = item.value("label").toString();
             if (label.isEmpty()) continue;
             const QString detail = item.value("detail").toString();
-            items.push_back({label, kindName(item.value("kind").toInt()), detail, {}});
+            const QString insertion = item.value("insertText").toString();
+            items.push_back({label, kindName(item.value("kind").toInt()), detail, {}, insertion});
         }
 
         // Merge the built-in index with language-server results. A server can
@@ -1211,6 +1228,15 @@ void CodeEditor::triggerCompletion(bool manual) {
     }
 
     if (markup) {
+        const QString suffix = QFileInfo(m_filePath).suffix().toLower();
+        const bool markupLsp = QStringList{"html", "htm", "xhtml", "css", "scss", "less"}.contains(suffix);
+        if (markupLsp) {
+            m_lspPrefix = prefix;
+            m_lspManual = manual;
+            m_lspMemberContext = false;
+            if (!m_languageServer) startLanguageServer();
+            requestLanguageServerCompletion();
+        }
         QVector<CodeSymbol> items;
         QString context;
         if (html) {
@@ -1250,7 +1276,10 @@ void CodeEditor::triggerCompletion(bool manual) {
         return;
     }
 
-    if (m_intel.lang() == CodeIntel::Lang::Cpp || m_intel.lang() == CodeIntel::Lang::C || m_intel.lang() == CodeIntel::Lang::Python) {
+    const QString suffix = QFileInfo(m_filePath).suffix().toLower();
+    const bool hasLspProvider = QStringList{"c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx", "py", "pyw", "pyi",
+        "js", "jsx", "mjs", "cjs", "ts", "tsx", "rs", "go", "html", "htm", "xhtml", "css", "scss", "less", "json", "jsonc"}.contains(suffix);
+    if (hasLspProvider) {
         m_lspPrefix = prefix;
         m_lspManual = manual;
         m_lspMemberContext = start >= 1 && line[start - 1] == '.';
