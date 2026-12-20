@@ -29,7 +29,7 @@ foreach(component MAJOR MINOR PATCH)
 endforeach()
 
 find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets Network)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets Network Concurrent)
 if(QT_VERSION_MAJOR EQUAL 6)
     find_package(Qt6 REQUIRED COMPONENTS OpenGLWidgets)
 endif()
@@ -55,6 +55,7 @@ add_executable(zcode
 target_link_libraries(zcode PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Network
+    Qt${QT_VERSION_MAJOR}::Concurrent
 )
 if(ZCODE_DEVELOPMENT_BUILD)
     target_compile_definitions(zcode PRIVATE ZCODE_DEVELOPMENT_BUILD=1)

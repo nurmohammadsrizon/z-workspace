@@ -22,6 +22,8 @@ protected:
     void paintEvent(QPaintEvent*) override;
 
 private:
+    static constexpr int kIconSize = 14;
+    static constexpr int kIconGap = 8;
     void animateSelection(bool selected);
     qreal m_glow = 0;
     bool m_danger;

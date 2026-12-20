@@ -2,4 +2,38 @@
   <qresource prefix="/icons">
     <file alias="zcode.png">assets/zcode.png</file>
   </qresource>
+  <qresource prefix="/ui">
+    <file alias="arrow-down.png">assets/ui/arrow-down.png</file>
+    <file alias="arrow-down@2x.png">assets/ui/arrow-down@2x.png</file>
+    <file alias="arrow-down-hover.png">assets/ui/arrow-down-hover.png</file>
+    <file alias="arrow-down-hover@2x.png">assets/ui/arrow-down-hover@2x.png</file>
+    <file alias="arrow-down-disabled.png">assets/ui/arrow-down-disabled.png</file>
+    <file alias="arrow-down-disabled@2x.png">assets/ui/arrow-down-disabled@2x.png</file>
+    <file alias="arrow-up.png">assets/ui/arrow-up.png</file>
+    <file alias="arrow-up@2x.png">assets/ui/arrow-up@2x.png</file>
+    <file alias="arrow-up-hover.png">assets/ui/arrow-up-hover.png</file>
+    <file alias="arrow-up-hover@2x.png">assets/ui/arrow-up-hover@2x.png</file>
+    <file alias="arrow-up-disabled.png">assets/ui/arrow-up-disabled.png</file>
+    <file alias="arrow-up-disabled@2x.png">assets/ui/arrow-up-disabled@2x.png</file>
+    <file alias="arrow-left.png">assets/ui/arrow-left.png</file>
+    <file alias="arrow-left@2x.png">assets/ui/arrow-left@2x.png</file>
+    <file alias="arrow-left-hover.png">assets/ui/arrow-left-hover.png</file>
+    <file alias="arrow-left-hover@2x.png">assets/ui/arrow-left-hover@2x.png</file>
+    <file alias="arrow-left-disabled.png">assets/ui/arrow-left-disabled.png</file>
+    <file alias="arrow-left-disabled@2x.png">assets/ui/arrow-left-disabled@2x.png</file>
+    <file alias="arrow-right.png">assets/ui/arrow-right.png</file>
+    <file alias="arrow-right@2x.png">assets/ui/arrow-right@2x.png</file>
+    <file alias="arrow-right-hover.png">assets/ui/arrow-right-hover.png</file>
+    <file alias="arrow-right-hover@2x.png">assets/ui/arrow-right-hover@2x.png</file>
+    <file alias="arrow-right-disabled.png">assets/ui/arrow-right-disabled.png</file>
+    <file alias="arrow-right-disabled@2x.png">assets/ui/arrow-right-disabled@2x.png</file>
+    <file alias="check.png">assets/ui/check.png</file>
+    <file alias="check@2x.png">assets/ui/check@2x.png</file>
+    <file alias="icon-back.png">assets/ui/icon-back.png</file>
+    <file alias="icon-back@2x.png">assets/ui/icon-back@2x.png</file>
+    <file alias="icon-reset.png">assets/ui/icon-reset.png</file>
+    <file alias="icon-reset@2x.png">assets/ui/icon-reset@2x.png</file>
+    <file alias="icon-reset-hover.png">assets/ui/icon-reset-hover.png</file>
+    <file alias="icon-reset-hover@2x.png">assets/ui/icon-reset-hover@2x.png</file>
+  </qresource>
 </RCC>

@@ -12,6 +12,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
@@ -25,6 +26,10 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QFontComboBox>
+#include <QFontDatabase>
+#include <QFontInfo>
+#include <QMessageBox>
+#include <QTimer>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QScrollArea>
@@ -216,16 +221,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         "QCheckBox:hover { color:#ffffff; background:rgba(0,160,185,55); border:1px solid rgba(0,240,255,200); }"
         "QCheckBox:focus { border:2px solid #00f0ff; }"
         "QCheckBox::indicator { width:17px; height:17px; border:1px solid #6a9aaa; border-radius:3px; background:#07101e; }"
-        "QCheckBox::indicator:checked { background:#00bccc; border:1px solid #a4ffff; }"
+        "QCheckBox::indicator:checked { background:#00bccc; border:1px solid #a4ffff; image:url(:/ui/check.png); }"
+        "QCheckBox::indicator:hover { border:1px solid #00f0ff; }"
+        "QSpinBox { padding-right:30px; }"
+        "QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin:border; width:26px; background:#0d2034; border-left:1px solid #286073; }"
+        "QSpinBox::up-button { subcontrol-position:top right; border-top-right-radius:4px; border-bottom:1px solid #286073; }"
+        "QSpinBox::down-button { subcontrol-position:bottom right; border-bottom-right-radius:4px; }"
+        "QSpinBox::up-button:hover, QSpinBox::down-button:hover { background:#14405a; }"
+        "QSpinBox::up-button:pressed, QSpinBox::down-button:pressed { background:#087b8a; }"
+        "QComboBox::drop-down:hover { background:#14405a; }"
+        "QLabel#settingsNote { color:#8fb7c4; font-size:11px; padding:0 2px; }"
+        "QLabel#settingsStatus { color:#a8ff60; font-size:12px; font-weight:600; padding:0 2px; }"
         "QScrollBar:vertical { background:#07101e; width:10px; margin:2px; border:0; }"
         "QScrollBar::handle:vertical { background:#245367; min-height:28px; border-radius:4px; }"
         "QScrollBar::handle:vertical:hover { background:#00aebe; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }"
         "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }"
     );
-    auto* settingsColumns = new QHBoxLayout(settingsContent);
-    settingsColumns->setContentsMargins(2, 2, 8, 8);
+    auto* settingsRoot = new QVBoxLayout(settingsContent);
+    settingsRoot->setContentsMargins(2, 2, 8, 8);
+    settingsRoot->setSpacing(12);
+    auto* settingsColumns = new QHBoxLayout;
     settingsColumns->setSpacing(12);
+    settingsRoot->addLayout(settingsColumns, 1);
 
     auto* appearancePanel = new HudPanel("APPEARANCE  //  EDITOR", settingsContent);
     appearancePanel->setMinimumWidth(320);
@@ -246,7 +264,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     fontSize->setRange(7, 36);
     fontSize->setSuffix(" pt");
     QSettings userSettings;
-    fontFamily->setCurrentFont(QFont(userSettings.value("editor/fontFamily", "Cascadia Code").toString()));
+    // Prefer Cascadia Code, but fall back to the system monospace font when it is not
+    // installed so code never ends up in a proportional UI font by default.
+    auto defaultEditorFont = [] {
+        QFont preferred(QStringLiteral("Cascadia Code"));
+        if (QFontInfo(preferred).exactMatch()) return preferred;
+        const QStringList families = QFontDatabase::families();
+        const QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        if (families.contains(fixed.family())) return fixed;
+        for (const QString& family : families)
+            if (QFontDatabase::isFixedPitch(family)) return QFont(family);
+        return fixed;
+    };
+    const QFont defaultFont = defaultEditorFont();
+    fontFamily->setCurrentFont(QFont(userSettings.value("editor/fontFamily", defaultFont.family()).toString()));
     fontSize->setValue(userSettings.value("editor/fontSize", 10).toInt());
     auto applyEditorFont = [this, fontFamily, fontSize] {
         QFont font = fontFamily->currentFont();
@@ -265,10 +296,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     auto* colorButton = new QPushButton("Choose accent color…", appearancePanel);
     colorButton->setObjectName("accentButton");
     settingsForm->addRow("Application accent", colorButton);
-    QColor storedAccent(userSettings.value("appearance/accent", "#00f0ff").toString());
-    if (!storedAccent.isValid()) storedAccent = QColor("#00f0ff");
-    storedAccent.setAlpha(255);
-    Theme::I().setPrimary(storedAccent);
+    if (userSettings.contains("appearance/accent")) {
+        QColor storedAccent(userSettings.value("appearance/accent").toString());
+        if (storedAccent.isValid()) {
+            storedAccent.setAlpha(255);
+            Theme::I().setPrimary(storedAccent);
+        }
+    }
     auto updateAccentButton = [colorButton] {
         const QColor accent = Theme::I().primary;
         colorButton->setText("Choose accent  ·  " + accent.name().toUpper());
@@ -288,6 +322,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
 
     appearanceLayout->addLayout(settingsForm);
+    auto* resetAppearanceButton = new NeonButton("RESET APPEARANCE", appearancePanel);
+    resetAppearanceButton->setIcon(QIcon(QStringLiteral(":/ui/icon-reset.png")));
+    resetAppearanceButton->setToolTip("Restore the default editor font, font size and accent colour");
+    resetAppearanceButton->setMinimumHeight(34);
+    appearanceLayout->addWidget(resetAppearanceButton, 0, Qt::AlignLeft);
     appearanceLayout->addStretch();
     appearancePanel->body()->addLayout(appearanceLayout);
     settingsColumns->addWidget(appearancePanel, 2);
@@ -310,8 +349,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     settingsColumns->addWidget(visibilityPanel, 3);
 
     int visibilityRow = 0;
+    QVector<QCheckBox*> visibilityToggles;
     auto addVisibility = [&](const QString& label, bool initial, auto setter) {
         auto* toggle = new QCheckBox(label, visibilityPanel);
+        toggle->setProperty("defaultChecked", initial);
+        visibilityToggles.push_back(toggle);
         toggle->setCursor(Qt::PointingHandCursor);
         toggle->setMinimumHeight(46);
         if (label == "Navigation bar")
@@ -335,6 +377,92 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         const int index = i;
         addVisibility("Show " + toolVisibility[i], true, [this, index](bool on) { m_toolButtons[index]->setVisible(on); });
     }
+    auto* resetVisibilityButton = new NeonButton("SHOW ALL PANELS", visibilityPanel);
+    resetVisibilityButton->setIcon(QIcon(QStringLiteral(":/ui/icon-reset.png")));
+    resetVisibilityButton->setToolTip("Restore the default panel and navigation visibility");
+    resetVisibilityButton->setMinimumHeight(34);
+    visibilityLayout->addWidget(resetVisibilityButton, 0, Qt::AlignLeft);
+
+    // ── Reset / maintenance ──
+    auto* maintenancePanel = new HudPanel("MAINTENANCE  //  RESET", settingsContent);
+    auto* maintenanceLayout = new QVBoxLayout;
+    maintenanceLayout->setContentsMargins(2, 0, 2, 2);
+    maintenanceLayout->setSpacing(10);
+    auto* maintenanceNote = new QLabel(
+        "Reset restores the editor font, accent colour and panel visibility. "
+        "Your projects, files, open tabs and API request history are never touched.", maintenancePanel);
+    maintenanceNote->setObjectName("settingsNote");
+    maintenanceNote->setWordWrap(true);
+    maintenanceLayout->addWidget(maintenanceNote);
+    auto* maintenanceButtons = new QHBoxLayout;
+    maintenanceButtons->setSpacing(10);
+    auto* backButton = new NeonButton("BACK TO EDITOR", maintenancePanel);
+    backButton->setIcon(QIcon(QStringLiteral(":/ui/icon-back.png")));
+    backButton->setToolTip("Return to the code editor (Ctrl+1)");
+    backButton->setMinimumHeight(36);
+    auto* resetAllButton = new NeonButton("RESET ALL SETTINGS", maintenancePanel, true);
+    resetAllButton->setIcon(QIcon(QStringLiteral(":/ui/icon-reset.png")));
+    resetAllButton->setToolTip("Restore every setting to its default value (asks for confirmation)");
+    resetAllButton->setMinimumHeight(36);
+    auto* resetStatus = new QLabel(maintenancePanel);
+    resetStatus->setObjectName("settingsStatus");
+    maintenanceButtons->addWidget(backButton);
+    maintenanceButtons->addWidget(resetAllButton);
+    maintenanceButtons->addWidget(resetStatus, 1);
+    maintenanceLayout->addLayout(maintenanceButtons);
+    maintenancePanel->body()->addLayout(maintenanceLayout);
+    settingsRoot->addWidget(maintenancePanel);
+
+    // Reset helpers. Updating the controls applies the defaults live; the stored keys
+    // are then removed so a fresh install and a reset install behave identically.
+    auto resetAppearance = [fontFamily, fontSize, updateAccentButton, defaultFont] {
+        fontFamily->setCurrentFont(defaultFont);
+        fontSize->setValue(10);
+        Theme::I().set(QStringLiteral("cyan"));
+        updateAccentButton();
+        QSettings stored;
+        stored.remove(QStringLiteral("editor"));
+        stored.remove(QStringLiteral("appearance"));
+        stored.sync();
+    };
+    auto resetVisibility = [visibilityToggles] {
+        for (QCheckBox* toggle : visibilityToggles) toggle->setChecked(toggle->property("defaultChecked").toBool());
+        QSettings stored;
+        stored.remove(QStringLiteral("visibility"));
+        stored.sync();
+    };
+    auto announce = [resetStatus](const QString& message) {
+        resetStatus->setText(message);
+        QTimer::singleShot(5000, resetStatus, [resetStatus, message] {
+            if (resetStatus->text() == message) resetStatus->clear();
+        });
+    };
+    connect(resetAppearanceButton, &QPushButton::clicked, this, [resetAppearance, announce] {
+        resetAppearance();
+        announce("Appearance restored to defaults.");
+    });
+    connect(resetVisibilityButton, &QPushButton::clicked, this, [resetVisibility, announce] {
+        resetVisibility();
+        announce("All panels are visible again.");
+    });
+    connect(backButton, &QPushButton::clicked, this, [this] { showTool(0); });
+    connect(resetAllButton, &QPushButton::clicked, this, [this, resetAppearance, resetVisibility, announce] {
+        QMessageBox confirm(this);
+        confirm.setIcon(QMessageBox::Warning);
+        confirm.setWindowTitle("Reset all settings");
+        confirm.setText("Reset all settings to their defaults?");
+        confirm.setInformativeText("The editor font, font size, accent colour and panel visibility will be restored. "
+                                   "Your projects, files and API history are not affected.");
+        auto* resetNow = confirm.addButton("Reset all settings", QMessageBox::DestructiveRole);
+        auto* keep = confirm.addButton("Keep my settings", QMessageBox::RejectRole);
+        confirm.setDefaultButton(keep);
+        confirm.setEscapeButton(keep);
+        confirm.exec();
+        if (confirm.clickedButton() != resetNow) return;
+        resetAppearance();
+        resetVisibility();
+        announce("All settings were reset to their defaults.");
+    });
     settingsScroll->setWidget(settingsContent);
     settingsPanel->body()->addWidget(settingsScroll);
     m_pages->addWidget(settingsPanel);
@@ -510,4 +638,14 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     Q_UNUSED(watched);
     Q_UNUSED(event);
     return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    // Never lose edits silently: offer to save, discard or stay.
+    if (m_workspaceEditor && !m_workspaceEditor->confirmClose()) {
+        event->ignore();
+        return;
+    }
+    QMainWindow::closeEvent(event);
 }

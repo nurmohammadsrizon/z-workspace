@@ -15,7 +15,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QFutureWatcher>
 #include <QProcess>
+#include <QtConcurrent>
 #include <QStandardPaths>
 #include <QSet>
 #include <QSaveFile>
@@ -39,102 +41,136 @@ class CodeEditorHighlighter final : public QSyntaxHighlighter {
 public:
     explicit CodeEditorHighlighter(QTextDocument* document) : QSyntaxHighlighter(document) { setLanguage(QString()); }
 
+    // Compiles every pattern once per language. Compiling per text block made opening
+    // a large file take seconds, so rules are built here and only matched afterwards.
     void setLanguage(const QString& suffix) {
         m_suffix = suffix.toLower();
         m_html = QStringList{"html", "htm", "xhtml", "xml"}.contains(m_suffix);
         m_css = QStringList{"css", "scss", "sass", "less"}.contains(m_suffix);
         m_json = m_suffix == "json";
+        m_hashComments = m_suffix == "py" || m_suffix == "pyw" || m_suffix == "pyi";
+        m_blockComments = m_css || !QStringList{"py", "pyw", "pyi", "sh", "bash", "zsh", "yml", "yaml", "toml"}.contains(m_suffix);
+        buildRules();
         rehighlight();
     }
 
 protected:
     void highlightBlock(const QString& text) override {
-        const auto apply = [&](const QString& pattern, const QColor& color, bool bold = false, bool italic = false) {
-            QRegularExpression expression(pattern);
-            auto it = expression.globalMatch(text);
-            QTextCharFormat format;
-            format.setForeground(color);
-            if (bold) format.setFontWeight(QFont::DemiBold);
-            if (italic) format.setFontItalic(true);
-            while (it.hasNext()) {
-                const auto match = it.next();
-                setFormat(match.capturedStart(), match.capturedLength(), format);
-            }
-        };
-        const QColor pink("#ff6bac"), cyan("#61dafb"), purple("#b388ff"), mint("#a8ff60"), yellow("#f9f871"),
-                     orange("#ffb86b"), muted("#6b8797");
+        // Minified bundles can have megabyte-long lines; regex passes over them freeze the UI.
+        if (text.size() > kMaxHighlightedLine) { setCurrentBlockState(0); return; }
+        for (const Rule& rule : m_rules) applyRule(rule, text);
 
         if (m_json) {
-            apply("\\b[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b", yellow);
-            apply("\\b(?:true|false|null)\\b", pink, true);
-            apply("[{}\\[\\],:]", muted);
-        } else if (m_html) {
-            apply("<\\/?[A-Za-z][\\w:.-]*", pink, true);
-            apply("\\b[A-Za-z_:][-A-Za-z0-9_:.]*(?=\\s*=)", purple);
-            apply("&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);", yellow);
-            apply("\\b(?:doctype|DOCTYPE)\\b", cyan, true);
-        } else if (m_css) {
-            apply("@[A-Za-z-]+", pink, true);
-            apply("[.#][A-Za-z_][\\w-]*", cyan);
-            apply("(?<![-\\w])[-A-Za-z_][\\w-]*(?=\\s*:)", purple, true);
-            apply("#[0-9A-Fa-f]{3,8}\\b|\\b(?:rgb|rgba|hsl|hsla)\\b", yellow);
-            apply("!important\\b", pink, true);
-            apply("--[\\w-]+", cyan);
-        } else {
-            apply("\\b(class|struct|enum|public|private|protected|return|if|else|for|while|new|delete|const|static|void|int|float|double|bool|auto|using|namespace|import|from|def|function|let|var|async|await|true|false|null|None|this|self|export|default|extends|interface|type|as|switch|case|break|continue|try|catch|throw|class)\\b", cyan, true);
-            apply("\\b[0-9]+(?:\\.[0-9]+)?(?:px|em|rem|vh|vw|%)?\\b", yellow);
-            apply("\\b[A-Za-z_$][A-Za-z0-9_$]*(?=\\s*\\()", orange);
-            if (m_suffix == "js" || m_suffix == "mjs" || m_suffix == "cjs" || m_suffix == "ts" || m_suffix == "tsx" || m_suffix == "jsx")
-                apply("\\b(?:export|require|module|exports|async|await)\\b", pink, true);
-        }
-
-        // Strings and comments are applied after identifiers so they keep their own color.
-        apply("\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'|`(?:\\\\.|[^`])*`", mint);
-        if (m_json) {
-            apply("\"(?:\\\\.|[^\"])*\"(?=\\s*:)", cyan, true);
             setCurrentBlockState(0);
             return;
         }
         if (m_html) {
-            apply("<!--.*?(?:-->|$)", muted, false, true);
             setCurrentBlockState(0);
             int start = previousBlockState() == 2 ? 0 : text.indexOf("<!--");
             while (start >= 0) {
                 const int end = text.indexOf("-->", start + (previousBlockState() == 2 && start == 0 ? 0 : 4));
                 const int length = end < 0 ? text.size() - start : end - start + 3;
-                setFormat(start, length, commentFormat());
+                setFormat(start, length, m_commentFormat);
                 if (end < 0) { setCurrentBlockState(2); break; }
                 start = text.indexOf("<!--", start + length);
             }
             return;
         }
-        if (m_suffix == "py" || m_suffix == "pyw" || m_suffix == "pyi") apply("#[^\\n]*", muted, false, true);
-        else if (m_css) apply("//[^\\n]*|/\\*.*?\\*/", muted, false, true);
-        else apply("//[^\\n]*", muted, false, true);
 
         setCurrentBlockState(0);
-        if (m_css || !QStringList{"py", "pyw", "pyi", "sh", "bash", "zsh", "yml", "yaml", "toml"}.contains(m_suffix)) {
+        if (m_blockComments) {
             const int start = previousBlockState() == 1 ? 0 : text.indexOf("/*");
             if (start >= 0) {
                 const int end = text.indexOf("*/", start + (previousBlockState() == 1 ? 0 : 2));
                 const int length = end < 0 ? text.size() - start : end - start + 2;
-                setFormat(start, length, commentFormat());
+                setFormat(start, length, m_commentFormat);
                 if (end < 0) setCurrentBlockState(1);
             }
         }
     }
 
 private:
-    QTextCharFormat commentFormat() const {
+    struct Rule {
+        QRegularExpression expression;
         QTextCharFormat format;
-        format.setForeground(QColor("#6b8797"));
-        format.setFontItalic(true);
+    };
+    static constexpr int kMaxHighlightedLine = 3000;
+
+    static QTextCharFormat makeFormat(const QColor& color, bool bold = false, bool italic = false) {
+        QTextCharFormat format;
+        format.setForeground(color);
+        if (bold) format.setFontWeight(QFont::DemiBold);
+        if (italic) format.setFontItalic(true);
         return format;
     }
+
+    void add(const QString& pattern, const QColor& color, bool bold = false, bool italic = false) {
+        Rule rule{QRegularExpression(pattern), makeFormat(color, bold, italic)};
+        rule.expression.optimize();
+        m_rules.push_back(rule);
+    }
+
+    void applyRule(const Rule& rule, const QString& text) {
+        auto it = rule.expression.globalMatch(text);
+        while (it.hasNext()) {
+            const auto match = it.next();
+            setFormat(match.capturedStart(), match.capturedLength(), rule.format);
+        }
+    }
+
+    void buildRules() {
+        m_rules.clear();
+        const QColor pink("#ff6bac"), cyan("#61dafb"), purple("#b388ff"), mint("#a8ff60"), yellow("#f9f871"),
+                     orange("#ffb86b"), muted("#6b8797");
+        m_commentFormat = makeFormat(muted, false, true);
+
+        if (m_json) {
+            add("\\b[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\\b", yellow);
+            add("\\b(?:true|false|null)\\b", pink, true);
+            add("[{}\\[\\],:]", muted);
+        } else if (m_html) {
+            add("<\\/?[A-Za-z][\\w:.-]*", pink, true);
+            add("\\b[A-Za-z_:][-A-Za-z0-9_:.]*(?=\\s*=)", purple);
+            add("&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);", yellow);
+            add("\\b(?:doctype|DOCTYPE)\\b", cyan, true);
+        } else if (m_css) {
+            add("@[A-Za-z-]+", pink, true);
+            add("[.#][A-Za-z_][\\w-]*", cyan);
+            add("(?<![-\\w])[-A-Za-z_][\\w-]*(?=\\s*:)", purple, true);
+            add("#[0-9A-Fa-f]{3,8}\\b|\\b(?:rgb|rgba|hsl|hsla)\\b", yellow);
+            add("!important\\b", pink, true);
+            add("--[\\w-]+", cyan);
+        } else {
+            add("\\b(class|struct|enum|public|private|protected|return|if|else|for|while|new|delete|const|static|void|int|float|double|bool|auto|using|namespace|import|from|def|function|let|var|async|await|true|false|null|None|this|self|export|default|extends|interface|type|as|switch|case|break|continue|try|catch|throw)\\b", cyan, true);
+            add("\\b[0-9]+(?:\\.[0-9]+)?(?:px|em|rem|vh|vw|%)?\\b", yellow);
+            add("\\b[A-Za-z_$][A-Za-z0-9_$]*(?=\\s*\\()", orange);
+            if (m_suffix == "js" || m_suffix == "mjs" || m_suffix == "cjs" || m_suffix == "ts" || m_suffix == "tsx" || m_suffix == "jsx")
+                add("\\b(?:export|require|module|exports|async|await)\\b", pink, true);
+        }
+
+        // Strings and comments are applied after identifiers so they keep their own color.
+        add("\"(?:\\\\.|[^\"])*\"|'(?:\\\\.|[^'])*'|`(?:\\\\.|[^`])*`", mint);
+        if (m_json) {
+            add("\"(?:\\\\.|[^\"])*\"(?=\\s*:)", cyan, true);
+            return;
+        }
+        if (m_html) {
+            add("<!--.*?(?:-->|$)", muted, false, true);
+            return;
+        }
+        if (m_hashComments) add("#[^\\n]*", muted, false, true);
+        else if (m_css) add("//[^\\n]*|/\\*.*?\\*/", muted, false, true);
+        else add("//[^\\n]*", muted, false, true);
+    }
+
     QString m_suffix;
     bool m_html = false;
     bool m_css = false;
     bool m_json = false;
+    bool m_hashComments = false;
+    bool m_blockComments = true;
+    QVector<Rule> m_rules;
+    QTextCharFormat m_commentFormat;
 };
 
 namespace {
@@ -242,23 +278,71 @@ CodeEditor::CodeEditor(QWidget* parent) : QPlainTextEdit(parent) {
     connect(m_completer, QOverload<const QModelIndex&>::of(&QCompleter::activated), this, &CodeEditor::insertCompletion);
 
     // Debounce dependency indexing so large projects are not reparsed on every key.
+    // Indexing (imports, includes, package declarations) can take a long time on big
+    // projects, so it runs on a worker thread and the UI thread only swaps the result in.
     m_reindex = new QTimer(this);
     m_reindex->setSingleShot(true);
-    m_reindex->setInterval(450);
+    m_indexWatcher = new QFutureWatcher<CodeIntel>(this);
+    connect(m_indexWatcher, &QFutureWatcher<CodeIntel>::finished, this, &CodeEditor::finishReindex);
     connect(m_reindex, &QTimer::timeout, this, [this] {
-        m_intel.reindex(toPlainText());
-        if (hasFocus()) triggerCompletion(false);
+        m_completionAfterIndex = true;
+        startReindex();
     });
+    // Large documents are not re-serialised for the language server on every key.
+    m_lspChangeTimer = new QTimer(this);
+    m_lspChangeTimer->setSingleShot(true);
+    connect(m_lspChangeTimer, &QTimer::timeout, this, &CodeEditor::flushLspChange);
     connect(this, &QPlainTextEdit::textChanged, this, [this] {
         m_intel.markStale();
-        m_reindex->start();
+        ++m_textRevision;
+        m_reindex->start(kReindexDelayMs);
         if (m_lspReady && m_languageServer && m_languageServer->state() == QProcess::Running) {
-            ++m_lspVersion;
-            const QJsonObject document{{"uri", QUrl::fromLocalFile(m_filePath).toString()}, {"version", m_lspVersion}};
-            const QJsonObject params{{"textDocument", document}, {"contentChanges", QJsonArray{QJsonObject{{"text", toPlainText()}}}}};
-            sendLspMessage({{"jsonrpc", "2.0"}, {"method", "textDocument/didChange"}, {"params", params}});
+            m_lspChangePending = true;
+            m_lspChangeTimer->start(kLspChangeDelayMs);
         }
     });
+}
+
+void CodeEditor::flushLspChange() {
+    if (!m_lspChangePending) return;
+    m_lspChangePending = false;
+    if (!m_lspReady || !m_languageServer || m_languageServer->state() != QProcess::Running) return;
+    ++m_lspVersion;
+    const QJsonObject document{{"uri", QUrl::fromLocalFile(m_filePath).toString()}, {"version", m_lspVersion}};
+    const QJsonObject params{{"textDocument", document}, {"contentChanges", QJsonArray{QJsonObject{{"text", toPlainText()}}}}};
+    sendLspMessage({{"jsonrpc", "2.0"}, {"method", "textDocument/didChange"}, {"params", params}});
+}
+
+void CodeEditor::startReindex() {
+    if (m_indexRunning) return;  // finishReindex() reschedules if the text moved on meanwhile
+    m_indexRunning = true;
+    m_indexedRevision = m_textRevision;
+    CodeIntel snapshot = m_intel;
+    const QString text = toPlainText();
+    m_indexWatcher->setFuture(QtConcurrent::run([snapshot, text]() mutable {
+        snapshot.reindex(text);
+        return snapshot;
+    }));
+}
+
+void CodeEditor::finishReindex() {
+    m_indexRunning = false;
+    m_intel = m_indexWatcher->result();
+    if (m_indexedRevision != m_textRevision) {
+        // The text changed while indexing; the debounce timer will index again.
+        m_intel.markStale();
+        if (!m_reindex->isActive()) m_reindex->start(kReindexDelayMs);
+        return;
+    }
+    const bool retrigger = m_completionAfterIndex;
+    const bool manual = m_manualAfterIndex;
+    m_completionAfterIndex = false;
+    m_manualAfterIndex = false;
+    if (retrigger && hasFocus()) triggerCompletion(manual);
+}
+
+void CodeEditor::setHighlightingEnabled(bool enabled) {
+    if (m_highlighter) m_highlighter->setDocument(enabled ? document() : nullptr);
 }
 
 void CodeEditor::setFilePath(const QString& path) {
@@ -274,7 +358,11 @@ void CodeEditor::setFilePath(const QString& path) {
         m_filePath = QFileInfo(path).absoluteFilePath();
     }
     m_intel.setFile(path);
-    m_intel.reindex(toPlainText());
+    // Index in the background right away so suggestions are ready without blocking the open.
+    m_reindex->stop();
+    m_completionAfterIndex = false;
+    m_manualAfterIndex = false;
+    startReindex();
 }
 
 // ───────────── Zoom (Ctrl + mouse wheel, Ctrl +/-, Ctrl+0) ─────────────
@@ -920,6 +1008,11 @@ void CodeEditor::startLanguageServer() {
 
 void CodeEditor::sendLspMessage(const QJsonObject& message) {
     if (!m_languageServer || m_languageServer->state() != QProcess::Running) return;
+    // Requests must see the latest text, so send any debounced edit first.
+    if (m_lspChangePending && message.contains("id") && message.contains("method")) {
+        m_lspChangeTimer->stop();
+        flushLspChange();
+    }
     const QByteArray payload = QJsonDocument(message).toJson(QJsonDocument::Compact);
     m_languageServer->write("Content-Length: " + QByteArray::number(payload.size()) + "\r\n\r\n" + payload);
 }
@@ -993,6 +1086,7 @@ void CodeEditor::readLanguageServerOutput() {
             else if (suffix == "tsx") languageId = "typescriptreact";
             const QJsonObject item{{"uri", QUrl::fromLocalFile(m_filePath).toString()}, {"languageId", languageId},
                                    {"version", m_lspVersion}, {"text", toPlainText()}};
+            m_lspChangePending = false;
             sendLspMessage({{"jsonrpc", "2.0"}, {"method", "textDocument/didOpen"}, {"params", QJsonObject{{"textDocument", item}}}});
             m_lspReady = true;
             if (m_lspPendingCompletion) requestLanguageServerCompletion();
@@ -1222,9 +1316,14 @@ void CodeEditor::triggerCompletion(bool manual) {
     if (!manual && m_intel.isStale()) { hideCompletion(); return; }
     // Manual completion refreshes package and dependency indexes immediately;
     // automatic typing uses the debounced reindex timer above.
-    if (manual) {
+    if (manual && m_intel.isStale()) {
+        // Never index on the UI thread; open the popup as soon as the background index lands.
         m_reindex->stop();
-        m_intel.reindex(toPlainText());
+        m_completionAfterIndex = true;
+        m_manualAfterIndex = true;
+        if (m_indexRunning) m_reindex->start(0);
+        else startReindex();
+        return;
     }
 
     if (markup) {

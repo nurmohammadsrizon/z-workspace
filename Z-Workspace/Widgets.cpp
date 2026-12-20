@@ -56,7 +56,10 @@ void NeonButton::animateSelection(bool selected) {
 }
 
 QSize NeonButton::sizeHint() const {
-    return QSize(QFontMetrics(font()).horizontalAdvance(text()) + 30, 28);
+    int width = QFontMetrics(font()).horizontalAdvance(text()) + 30;
+    // Leave room for an icon (arrows, reset glyph) set with setIcon().
+    if (!icon().isNull()) width += kIconSize + (text().isEmpty() ? 0 : kIconGap);
+    return QSize(width, 28);
 }
 
 bool NeonButton::event(QEvent* e) {
@@ -95,7 +98,20 @@ void NeonButton::paintEvent(QPaintEvent*) {
 
     p.setFont(font());
     p.setPen(glow > 0.5 ? QColor(255, 255, 255) : QColor(215, 245, 255));
-    p.drawText(rect(), Qt::AlignCenter, text());
+    if (icon().isNull()) {
+        p.drawText(rect(), Qt::AlignCenter, text());
+        return;
+    }
+    // Icon + label, centred together. The hover glow switches to the icon's Active image.
+    const int textWidth = QFontMetrics(font()).horizontalAdvance(text());
+    const int gap = text().isEmpty() ? 0 : kIconGap;
+    const int total = kIconSize + gap + textWidth;
+    const int left = (width() - total) / 2;
+    const QIcon::Mode mode = !isEnabled() ? QIcon::Disabled : (glow > 0.5 ? QIcon::Active : QIcon::Normal);
+    const QPixmap pixmap = icon().pixmap(QSize(kIconSize, kIconSize), devicePixelRatioF(), mode);
+    p.drawPixmap(QRect(left, (height() - kIconSize) / 2, kIconSize, kIconSize), pixmap);
+    if (!text().isEmpty())
+        p.drawText(QRect(left + kIconSize + gap, 0, textWidth + 2, height()), Qt::AlignVCenter | Qt::AlignLeft, text());
 }
 
 // ───────────────────────────── HudPanel ─────────────────────────────

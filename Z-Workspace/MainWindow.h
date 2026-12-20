@@ -11,6 +11,7 @@ class RadarWidget;
 class SysMonitor;
 class DashboardBackdrop;
 class QLabel;
+class QCloseEvent;
 class HudPanel;
 class QStackedWidget;
 class NeonButton;
@@ -27,6 +28,7 @@ public:
 protected:
     void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     void toggleMaximize();

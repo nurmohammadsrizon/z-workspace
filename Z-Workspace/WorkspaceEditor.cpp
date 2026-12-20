@@ -10,6 +10,11 @@
 #include <QFileSystemModel>
 #include <QDir>
 #include <QFont>
+#include <QIcon>
+#include <QInputDialog>
+#include <QApplication>
+#include <QCheckBox>
+#include <QTextCursor>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -28,6 +33,9 @@
 
 namespace {
 enum { PathRole = Qt::UserRole + 30 };
+constexpr qint64 kMaxOpenBytes = 4 * 1024 * 1024;       // refuse to load anything larger
+constexpr qint64 kLargeFileBytes = 1536 * 1024;         // above this, highlighting is skipped
+constexpr int kMaxFindCount = 9999;
 
 CodeEditor* editorFor(QWidget* tab) { return tab ? tab->findChild<CodeEditor*>() : nullptr; }
 }
@@ -69,6 +77,38 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     createRow->addWidget(m_fileStatus, 3);
     layout->addLayout(createRow);
 
+    // Find bar (Ctrl+F). Hidden until requested.
+    m_findBar = new QWidget(this);
+    auto* findRow = new QHBoxLayout(m_findBar);
+    findRow->setContentsMargins(0, 0, 0, 0);
+    findRow->setSpacing(8);
+    m_findInput = new QLineEdit(m_findBar);
+    m_findInput->setPlaceholderText("Find in this file  (Enter: next   Shift+Enter: previous   Esc: close)");
+    m_findInput->setClearButtonEnabled(true);
+    m_findInput->setStyleSheet(m_newFileName->styleSheet());
+    auto* findPrev = new NeonButton("PREVIOUS", m_findBar);
+    findPrev->setIcon(QIcon(QStringLiteral(":/ui/arrow-up.png")));
+    findPrev->setToolTip("Previous match (Shift+F3)");
+    auto* findNext = new NeonButton("NEXT", m_findBar);
+    findNext->setIcon(QIcon(QStringLiteral(":/ui/arrow-down.png")));
+    findNext->setToolTip("Next match (F3)");
+    auto* findCase = new NeonButton("MATCH CASE", m_findBar);
+    findCase->setCheckable(true);
+    findCase->setToolTip("Match upper and lower case exactly");
+    m_findCase = findCase;
+    m_findStatus = new QLabel(m_findBar);
+    m_findStatus->setStyleSheet("color:#9defff;");
+    auto* findClose = new NeonButton("CLOSE", m_findBar);
+    findClose->setToolTip("Close find (Esc)");
+    findRow->addWidget(m_findInput, 3);
+    findRow->addWidget(findPrev);
+    findRow->addWidget(findNext);
+    findRow->addWidget(findCase);
+    findRow->addWidget(m_findStatus, 1);
+    findRow->addWidget(findClose);
+    m_findBar->hide();
+    layout->addWidget(m_findBar);
+
     auto* split = new QSplitter(Qt::Horizontal, this);
     m_model = new QFileSystemModel(this);
     m_model->setRootPath(QDir::rootPath());
@@ -93,6 +133,14 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
         m_newFileName->setFocus();
         m_newFileName->selectAll();
     });
+    connect(findNext, &QPushButton::clicked, this, [this] { findText(true); });
+    connect(findPrev, &QPushButton::clicked, this, [this] { findText(false); });
+    connect(findClose, &QPushButton::clicked, this, &WorkspaceEditor::hideFindBar);
+    connect(findCase, &QPushButton::toggled, this, [this] { findText(true, true); });
+    connect(m_findInput, &QLineEdit::textChanged, this, [this] { findText(true, true); });
+    connect(m_findInput, &QLineEdit::returnPressed, this, [this] {
+        findText(!(QApplication::keyboardModifiers() & Qt::ShiftModifier));
+    });
     connect(createFileButton, &QPushButton::clicked, this, &WorkspaceEditor::createFile);
     connect(m_newFileName, &QLineEdit::returnPressed, this, &WorkspaceEditor::createFile);
     connect(save, &QPushButton::clicked, this, &WorkspaceEditor::saveCurrent);
@@ -115,9 +163,20 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     });
     auto* saveShortcut = new QShortcut(QKeySequence::Save, this);
     connect(saveShortcut, &QShortcut::activated, this, &WorkspaceEditor::saveCurrent);
+    auto* findShortcut = new QShortcut(QKeySequence::Find, this);
+    connect(findShortcut, &QShortcut::activated, this, &WorkspaceEditor::showFindBar);
+    auto* findNextShortcut = new QShortcut(QKeySequence(Qt::Key_F3), this);
+    connect(findNextShortcut, &QShortcut::activated, this, [this] { findText(true); });
+    auto* findPrevShortcut = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F3), this);
+    connect(findPrevShortcut, &QShortcut::activated, this, [this] { findText(false); });
+    auto* findEscape = new QShortcut(QKeySequence(Qt::Key_Escape), m_findBar);
+    findEscape->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(findEscape, &QShortcut::activated, this, &WorkspaceEditor::hideFindBar);
+    auto* gotoShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+G")), this);
+    connect(gotoShortcut, &QShortcut::activated, this, &WorkspaceEditor::goToLine);
     auto* openShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")), this);
     connect(openShortcut, &QShortcut::activated, this, &WorkspaceEditor::chooseFolder);
-    auto* definitionHint = new QLabel("F12 DEFINITION   •   F2 RENAME   •   ALT+SHIFT+F FORMAT   •   CTRL+SPACE SUGGEST", this);
+    auto* definitionHint = new QLabel("F12 DEFINITION   •   F2 RENAME   •   ALT+SHIFT+F FORMAT   •   CTRL+SPACE SUGGEST   •   CTRL+F FIND   •   CTRL+G GO TO LINE", this);
     definitionHint->setStyleSheet("color:rgba(0,240,255,125); font-size:8pt;");
     layout->addWidget(definitionHint);
     auto* newShortcut = new QShortcut(QKeySequence::New, this);
@@ -219,15 +278,30 @@ void WorkspaceEditor::openFile(const QString& rawPath) {
         }
     }
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 4 * 1024 * 1024) return;
+    if (!file.open(QIODevice::ReadOnly)) {
+        m_fileStatus->setText("Could not open " + QFileInfo(path).fileName() + ": " + file.errorString());
+        return;
+    }
+    if (file.size() > kMaxOpenBytes) {
+        m_fileStatus->setText(QFileInfo(path).fileName() + " is larger than 4 MB and was not opened.");
+        return;
+    }
     const QByteArray bytes = file.readAll();
-    if (bytes.contains('\0')) return;
+    if (bytes.contains('\0')) {
+        m_fileStatus->setText(QFileInfo(path).fileName() + " looks like a binary file and was not opened.");
+        return;
+    }
 
     auto* editor = new CodeEditor(this);
     if (m_editorFont.family().isEmpty()) { m_editorFont = QFont("Cascadia Code"); m_editorFont.setStyleHint(QFont::Monospace, QFont::PreferAntialias); m_editorFont.setPointSize(10); }
     editor->setFont(m_editorFont);
     editor->setStyleSheet("QPlainTextEdit { background:#020714; color:#d8fbff; border:0; selection-background-color:rgba(255,42,109,150); }");
     editor->configureForSuffix(QFileInfo(path).suffix());
+    const bool largeFile = bytes.size() > kLargeFileBytes;
+    if (largeFile) {
+        editor->setHighlightingEnabled(false);
+        m_fileStatus->setText("Large file: syntax highlighting is off to keep " + QFileInfo(path).fileName() + " fast.");
+    }
     editor->setPlainText(QString::fromUtf8(bytes));
     editor->setFilePath(path);
     editor->document()->setModified(false);
@@ -268,38 +342,155 @@ void WorkspaceEditor::setEditorFont(const QFont& font) {
     for (auto* editor : findChildren<CodeEditor*>()) editor->setFont(m_editorFont);
 }
 
-void WorkspaceEditor::saveCurrent() {
+bool WorkspaceEditor::saveCurrent() {
     QWidget* page = m_tabs->currentWidget();
     auto* editor = editorFor(page);
-    if (!editor) return;
+    if (!editor) return true;
     const QString path = editor->property("filePath").toString();
     if (path.isEmpty()) {
         QMessageBox::warning(this, "Save failed", "This editor tab has no file path. Use NEW FILE to create a file first.");
-        return;
+        return false;
     }
     QSaveFile file(path);
     file.setDirectWriteFallback(true);
     if (!file.open(QIODevice::WriteOnly)) {
         QMessageBox::warning(this, "Save failed", "Could not open:\n" + path + "\n\n" + file.errorString());
-        return;
+        return false;
     }
     const QByteArray contents = editor->toPlainText().toUtf8();
     if (file.write(contents) != contents.size()) {
         const QString error = file.errorString();
         file.cancelWriting();
         QMessageBox::warning(this, "Save failed", "Could not write:\n" + path + "\n\n" + error);
-        return;
+        return false;
     }
     if (!file.commit()) {
         QMessageBox::warning(this, "Save failed", "Could not finish saving:\n" + path + "\n\n" + file.errorString());
-        return;
+        return false;
     }
     editor->document()->setModified(false);
     m_fileStatus->setText("Saved " + QFileInfo(path).fileName() + " in " + QFileInfo(path).absolutePath());
+    return true;
 }
 
 void WorkspaceEditor::saveAll() {
     const int current = m_tabs->currentIndex();
     for (int i = 0; i < m_tabs->count(); ++i) { m_tabs->setCurrentIndex(i); saveCurrent(); }
     m_tabs->setCurrentIndex(current);
+}
+
+bool WorkspaceEditor::confirmClose() {
+    QStringList modified;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        auto* editor = editorFor(m_tabs->widget(i));
+        if (editor && editor->document()->isModified()) modified << QFileInfo(editor->property("filePath").toString()).fileName();
+    }
+    if (modified.isEmpty()) return true;
+
+    QMessageBox box(this);
+    box.setIcon(QMessageBox::Warning);
+    box.setWindowTitle("Unsaved changes");
+    box.setText(modified.size() == 1 ? "Save changes to " + modified.first() + " before closing?"
+                                     : QString("Save changes to %1 files before closing?").arg(modified.size()));
+    box.setInformativeText(modified.size() > 1 ? modified.join("\n") : QString());
+    auto* save = box.addButton("Save all and close", QMessageBox::AcceptRole);
+    auto* discard = box.addButton("Discard changes", QMessageBox::DestructiveRole);
+    auto* cancel = box.addButton("Cancel", QMessageBox::RejectRole);
+    box.setDefaultButton(save);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() == discard) return true;
+    if (box.clickedButton() != save) return false;
+
+    const int current = m_tabs->currentIndex();
+    bool allSaved = true;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        auto* editor = editorFor(m_tabs->widget(i));
+        if (!editor || !editor->document()->isModified()) continue;
+        m_tabs->setCurrentIndex(i);
+        if (!saveCurrent()) { allSaved = false; break; }
+    }
+    if (!allSaved) return false;
+    m_tabs->setCurrentIndex(current);
+    return true;
+}
+
+void WorkspaceEditor::showFindBar() {
+    auto* editor = editorFor(m_tabs->currentWidget());
+    if (!editor) return;
+    const QString selected = editor->textCursor().selectedText();
+    if (!selected.isEmpty() && !selected.contains(QChar::ParagraphSeparator)) m_findInput->setText(selected);
+    m_findBar->show();
+    m_findInput->setFocus();
+    m_findInput->selectAll();
+}
+
+void WorkspaceEditor::hideFindBar() {
+    m_findBar->hide();
+    m_findStatus->clear();
+    if (auto* editor = editorFor(m_tabs->currentWidget())) editor->setFocus();
+}
+
+void WorkspaceEditor::findText(bool forward, bool fromSelectionStart) {
+    auto* editor = editorFor(m_tabs->currentWidget());
+    const QString needle = m_findInput->text();
+    if (!editor || needle.isEmpty()) {
+        m_findStatus->clear();
+        return;
+    }
+    QTextDocument::FindFlags flags;
+    if (m_findCase->isChecked()) flags |= QTextDocument::FindCaseSensitively;
+
+    // Typing in the box re-searches from the start of the current match so the match
+    // under the cursor stays selected while the query grows.
+    QTextCursor origin = editor->textCursor();
+    QTextCursor from = origin;
+    if (fromSelectionStart) from.setPosition(origin.selectionStart());
+    QTextDocument* doc = editor->document();
+    QTextCursor hit = doc->find(needle, from, forward ? flags : (flags | QTextDocument::FindBackward));
+    bool wrapped = false;
+    if (hit.isNull()) {
+        QTextCursor edge(doc);
+        edge.movePosition(forward ? QTextCursor::Start : QTextCursor::End);
+        hit = doc->find(needle, edge, forward ? flags : (flags | QTextDocument::FindBackward));
+        wrapped = !hit.isNull();
+    }
+    if (hit.isNull()) {
+        m_findStatus->setText("No results");
+        m_findInput->setStyleSheet("QLineEdit { background:#050b18; color:#ff8fb0; border:1px solid #ff2a6d; padding:7px 9px; }");
+        return;
+    }
+    m_findInput->setStyleSheet("QLineEdit { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,130); padding:7px 9px; }"
+                               "QLineEdit:focus { border:1px solid #00f0ff; }");
+    editor->setTextCursor(hit);
+    editor->centerCursor();
+
+    int total = 0;
+    int index = 0;
+    QTextCursor scan(doc);
+    while (total < kMaxFindCount) {
+        scan = doc->find(needle, scan, flags);
+        if (scan.isNull()) break;
+        ++total;
+        if (scan.selectionStart() == hit.selectionStart()) index = total;
+        if (scan.selectionEnd() == scan.selectionStart()) break;
+    }
+    QString status = QString("%1 of %2%3").arg(index).arg(total).arg(total >= kMaxFindCount ? "+" : "");
+    if (wrapped) status += "  (wrapped)";
+    m_findStatus->setText(status);
+}
+
+void WorkspaceEditor::goToLine() {
+    auto* editor = editorFor(m_tabs->currentWidget());
+    if (!editor) return;
+    bool ok = false;
+    const int maxLine = qMax(1, editor->blockCount());
+    const int line = QInputDialog::getInt(this, "Go to line", QString("Line number (1 - %1):").arg(maxLine),
+                                          editor->textCursor().blockNumber() + 1, 1, maxLine, 1, &ok);
+    if (!ok) return;
+    const QTextBlock block = editor->document()->findBlockByNumber(line - 1);
+    if (!block.isValid()) return;
+    editor->setTextCursor(QTextCursor(block));
+    editor->centerCursor();
+    editor->setFocus();
 }

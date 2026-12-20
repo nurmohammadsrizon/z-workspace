@@ -17,6 +17,8 @@ public:
     QString workspacePath() const { return m_workspace; }
     void openFile(const QString& path);
     void setEditorFont(const QFont& font);
+    // Offers to save modified tabs. Returns false when the user cancels (keep the app open).
+    bool confirmClose();
 
 signals:
     void focusModeChanged(bool enabled);
@@ -25,7 +27,11 @@ private:
     void chooseFolder();
     void createFile();
     void setWorkspace(const QString& path);
-    void saveCurrent();
+    bool saveCurrent();
+    void showFindBar();
+    void hideFindBar();
+    void findText(bool forward, bool fromSelectionStart = false);
+    void goToLine();
     void saveAll();
     void toggleFocusMode();
 
@@ -37,6 +43,10 @@ private:
     QLineEdit* m_newFileName = nullptr;
     QLabel* m_fileStatus = nullptr;
     QPushButton* m_focusButton = nullptr;
+    QWidget* m_findBar = nullptr;
+    QLineEdit* m_findInput = nullptr;
+    QPushButton* m_findCase = nullptr;
+    QLabel* m_findStatus = nullptr;
     bool m_focusMode = false;
     QFont m_editorFont;
 };

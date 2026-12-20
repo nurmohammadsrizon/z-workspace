@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QJsonArray>
@@ -99,6 +101,9 @@ QStringList projectPythonInterpreters(const QString& projectDir) {
 }
 
 QStringList pythonImportPaths(const QString& projectDir) {
+    // Indexing runs on worker threads; serialise so Python is probed once per project.
+    static QMutex mutex;
+    QMutexLocker locker(&mutex);
     static QHash<QString, QStringList> cache;
     const QString key = QFileInfo(projectDir).absoluteFilePath();
     if (cache.contains(key)) return cache.value(key);
@@ -133,6 +138,8 @@ QStringList pythonImportPaths(const QString& projectDir) {
 }
 
 QStringList cIncludePaths(const QString& projectDir) {
+    static QMutex mutex;
+    QMutexLocker locker(&mutex);
     static QHash<QString, QStringList> cache;
     const QString cacheKey = QFileInfo(projectDir).absoluteFilePath();
     if (cache.contains(cacheKey)) return cache.value(cacheKey);

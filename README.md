@@ -60,6 +60,19 @@ For a development build with debug symbols and a separate development shortcut, 
 
 `.github/workflows/windows-installer.yml` builds both the Windows x64 NSIS installer and Debian `.deb` when app files or the workflow are pushed to `main`. It can also be started from **Actions → Build Z Code Production Installers → Run workflow**. Download `z-code-windows-x64-installer` and `z-code-debian-installer` from that run's artifacts.
 
+## Editor shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Shift+O | Open a project folder |
+| Ctrl+S | Save the current file |
+| Ctrl+F, F3, Shift+F3 | Find, next match, previous match |
+| Ctrl+G | Go to line |
+| Ctrl+Space, F12, F2, Alt+Shift+F | Suggest, go to definition, rename, format |
+| Ctrl+, | Open Settings (reset buttons are at the bottom of that page) |
+
+Settings can be reset per section or all at once. Resetting never touches projects, files or API request history.
+
 ## Product details
 
 - Product: Z Code

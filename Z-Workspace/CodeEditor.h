@@ -2,6 +2,7 @@
 
 #include "CodeIntel.h"
 
+#include <QFutureWatcher>
 #include <QPlainTextEdit>
 
 class QCompleter;
@@ -31,6 +32,8 @@ public:
     void configureForSuffix(const QString& suffix);
     // Enables code suggestions (members after "." / "->" / "::", functions, classes, keywords).
     void setFilePath(const QString& path);
+    // Very large files skip syntax highlighting so they open and scroll instantly.
+    void setHighlightingEnabled(bool enabled);
 
     void zoomBy(int steps);
     void resetZoom();
@@ -68,6 +71,9 @@ private:
     void requestDefinition();
     void requestFormatting();
     void requestRename();
+    void startReindex();
+    void finishReindex();
+    void flushLspChange();
 
     bool handleTab(bool backwards);
     bool handleReturn();
@@ -91,6 +97,16 @@ private:
     QCompleter* m_completer = nullptr;
     QStandardItemModel* m_model = nullptr;
     QTimer* m_reindex = nullptr;
+    QFutureWatcher<CodeIntel>* m_indexWatcher = nullptr;
+    QTimer* m_lspChangeTimer = nullptr;
+    quint64 m_textRevision = 0;
+    quint64 m_indexedRevision = 0;
+    bool m_indexRunning = false;
+    bool m_completionAfterIndex = false;
+    bool m_manualAfterIndex = false;
+    bool m_lspChangePending = false;
+    static constexpr int kReindexDelayMs = 450;
+    static constexpr int kLspChangeDelayMs = 150;
     QProcess* m_languageServer = nullptr;
     QByteArray m_lspBuffer;
     QString m_filePath;

@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "UiStyle.h"
 
 #include <QApplication>
 #include <QFont>
@@ -21,6 +22,7 @@ int main(int argc, char *argv[])
             currentSettings.setValue(key, previousSettings.value(key));
         currentSettings.sync();
     }
+    app.setStyleSheet(arrowStyleSheet());
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/zcode.png")));
 
     QFont font("Bahnschrift");
