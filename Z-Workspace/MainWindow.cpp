@@ -16,6 +16,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QEvent>
+#include <QFrame>
 #include <QGraphicsBlurEffect>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -25,7 +26,8 @@
 #include <QPushButton>
 #include <QFontComboBox>
 #include <QFormLayout>
-#include <QGroupBox>
+#include <QGridLayout>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSpinBox>
 #include <QShortcut>
@@ -190,13 +192,57 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     apiPanel->body()->addWidget(new ApiTesterPanel(apiPanel));
     m_pages->addWidget(apiPanel);
 
-    auto* settingsPanel = new HudPanel("APPLICATION SETTINGS", content);
+    auto* settingsPanel = new HudPanel("SYSTEM CONFIGURATION  //  PERSONALIZE YOUR WORKSPACE", content);
+    settingsPanel->body()->setContentsMargins(12, 38, 12, 12);
+    settingsPanel->body()->setSpacing(0);
+    auto* settingsScroll = new QScrollArea(settingsPanel);
+    settingsScroll->setWidgetResizable(true);
+    settingsScroll->setFrameShape(QFrame::NoFrame);
+    settingsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    settingsScroll->setStyleSheet("QScrollArea { background:transparent; border:0; } QScrollArea > QWidget > QWidget { background:transparent; }");
+    auto* settingsContent = new QWidget(settingsScroll);
+    settingsContent->setStyleSheet(
+        "QLabel { color:#d9f5ff; background:transparent; }"
+        "QLabel#settingsHint { color:#a8cbd7; font-size:11px; padding:2px 2px 10px 2px; }"
+        "QComboBox, QSpinBox { color:#e8fbff; background:#081426; border:1px solid #286073; border-radius:4px; padding:8px 10px; min-height:22px; selection-background-color:#087b8a; font-size:12px; }"
+        "QComboBox:hover, QSpinBox:hover { border:1px solid #00f0ff; background:#0b1c30; }"
+        "QComboBox:focus, QSpinBox:focus { border:2px solid #00f0ff; }"
+        "QComboBox QAbstractItemView { color:#e8fbff; background:#081426; selection-color:#ffffff; selection-background-color:#087b8a; border:1px solid #00f0ff; outline:0; }"
+        "QComboBox::drop-down { background:#0d2034; border-left:1px solid #286073; width:25px; }"
+        "QPushButton#accentButton { color:#e8fbff; background:#0b1b2e; border:1px solid #00f0ff; border-radius:4px; padding:9px 12px; text-align:left; font-size:12px; }"
+        "QPushButton#accentButton:hover { background:#103047; }"
+        "QPushButton#accentButton:focus { border:2px solid #ffffff; }"
+        "QCheckBox { color:#e2f7ff; background:rgba(9,22,39,235); border:1px solid rgba(0,240,255,80); border-radius:4px; spacing:10px; padding:10px 12px; min-height:24px; font-size:12px; }"
+        "QCheckBox:hover { color:#ffffff; background:rgba(0,160,185,55); border:1px solid rgba(0,240,255,200); }"
+        "QCheckBox:focus { border:2px solid #00f0ff; }"
+        "QCheckBox::indicator { width:17px; height:17px; border:1px solid #6a9aaa; border-radius:3px; background:#07101e; }"
+        "QCheckBox::indicator:checked { background:#00bccc; border:1px solid #a4ffff; }"
+        "QScrollBar:vertical { background:#07101e; width:10px; margin:2px; border:0; }"
+        "QScrollBar::handle:vertical { background:#245367; min-height:28px; border-radius:4px; }"
+        "QScrollBar::handle:vertical:hover { background:#00aebe; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }"
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }"
+    );
+    auto* settingsColumns = new QHBoxLayout(settingsContent);
+    settingsColumns->setContentsMargins(2, 2, 8, 8);
+    settingsColumns->setSpacing(12);
+
+    auto* appearancePanel = new HudPanel("APPEARANCE  //  EDITOR", settingsContent);
+    appearancePanel->setMinimumWidth(320);
+    auto* appearanceLayout = new QVBoxLayout;
+    appearanceLayout->setContentsMargins(2, 0, 2, 2);
+    appearanceLayout->setSpacing(12);
+    auto* appearanceHint = new QLabel("Tune the editor typography and interface accent.", appearancePanel);
+    appearanceHint->setObjectName("settingsHint");
+    appearanceHint->setWordWrap(true);
+    appearanceLayout->addWidget(appearanceHint);
     auto* settingsForm = new QFormLayout;
     settingsForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     settingsForm->setFormAlignment(Qt::AlignTop);
-    settingsForm->setVerticalSpacing(14);
-    auto* fontFamily = new QFontComboBox(settingsPanel);
-    auto* fontSize = new QSpinBox(settingsPanel);
+    settingsForm->setHorizontalSpacing(16);
+    settingsForm->setVerticalSpacing(16);
+    auto* fontFamily = new QFontComboBox(appearancePanel);
+    auto* fontSize = new QSpinBox(appearancePanel);
     fontSize->setRange(7, 36);
     fontSize->setSuffix(" pt");
     QSettings userSettings;
@@ -216,26 +262,69 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     settingsForm->addRow("Font size", fontSize);
     applyEditorFont();
 
-    auto* colorButton = new QPushButton("Choose accent color…", settingsPanel);
-    colorButton->setStyleSheet("color:#e8fbff; background:#102237; padding:8px; border:1px solid #00f0ff;");
+    auto* colorButton = new QPushButton("Choose accent color…", appearancePanel);
+    colorButton->setObjectName("accentButton");
     settingsForm->addRow("Application accent", colorButton);
-    const QColor storedAccent(userSettings.value("appearance/accent", "#00f0ff").toString());
-    Theme::I().setPrimary(storedAccent.isValid() ? storedAccent : QColor("#00f0ff"));
-    connect(colorButton, &QPushButton::clicked, this, [this, colorButton] {
-        const QColor color = QColorDialog::getColor(Theme::I().primary, this, "Choose application accent", QColorDialog::ShowAlphaChannel);
+    QColor storedAccent(userSettings.value("appearance/accent", "#00f0ff").toString());
+    if (!storedAccent.isValid()) storedAccent = QColor("#00f0ff");
+    storedAccent.setAlpha(255);
+    Theme::I().setPrimary(storedAccent);
+    auto updateAccentButton = [colorButton] {
+        const QColor accent = Theme::I().primary;
+        colorButton->setText("Choose accent  ·  " + accent.name().toUpper());
+        colorButton->setToolTip("Current application accent: " + accent.name().toUpper());
+        colorButton->setStyleSheet(QString(
+            "QPushButton#accentButton { color:#e8fbff; background:#0b1b2e; border:1px solid %1; border-radius:4px; padding:9px 12px; text-align:left; font-size:12px; }"
+            "QPushButton#accentButton:hover { background:#103047; }"
+            "QPushButton#accentButton:focus { border:2px solid #ffffff; }").arg(accent.name()));
+    };
+    updateAccentButton();
+    connect(colorButton, &QPushButton::clicked, this, [this, updateAccentButton] {
+        const QColor color = QColorDialog::getColor(Theme::I().primary, this, "Choose application accent");
         if (!color.isValid()) return;
         Theme::I().setPrimary(color);
-        colorButton->setText("Accent: " + color.name(QColor::HexArgb));
-        colorButton->setStyleSheet(QString("color:#e8fbff; background:#102237; padding:8px; border:2px solid %1;").arg(color.name()));
-        QSettings().setValue("appearance/accent", color.name(QColor::HexArgb));
+        updateAccentButton();
+        QSettings().setValue("appearance/accent", color.name());
     });
 
+    appearanceLayout->addLayout(settingsForm);
+    appearanceLayout->addStretch();
+    appearancePanel->body()->addLayout(appearanceLayout);
+    settingsColumns->addWidget(appearancePanel, 2);
+
+    auto* visibilityPanel = new HudPanel("WORKSPACE  //  VISIBILITY", settingsContent);
+    auto* visibilityLayout = new QVBoxLayout;
+    visibilityLayout->setContentsMargins(2, 0, 2, 2);
+    visibilityLayout->setSpacing(10);
+    auto* visibilityHint = new QLabel("Choose which panels and interface elements stay on screen.", visibilityPanel);
+    visibilityHint->setObjectName("settingsHint");
+    visibilityHint->setWordWrap(true);
+    visibilityLayout->addWidget(visibilityHint);
+    auto* visibilityGrid = new QGridLayout;
+    visibilityGrid->setContentsMargins(0, 0, 0, 0);
+    visibilityGrid->setHorizontalSpacing(10);
+    visibilityGrid->setVerticalSpacing(9);
+    visibilityLayout->addLayout(visibilityGrid);
+    visibilityLayout->addStretch();
+    visibilityPanel->body()->addLayout(visibilityLayout);
+    settingsColumns->addWidget(visibilityPanel, 3);
+
+    int visibilityRow = 0;
     auto addVisibility = [&](const QString& label, bool initial, auto setter) {
-        auto* toggle = new QCheckBox(label, settingsPanel);
+        auto* toggle = new QCheckBox(label, visibilityPanel);
+        toggle->setCursor(Qt::PointingHandCursor);
+        toggle->setMinimumHeight(46);
+        if (label == "Navigation bar")
+            toggle->setToolTip("Show or hide the navigation bar. Use Ctrl+, to reopen Settings when it is hidden.");
+        else if (label.startsWith("Show "))
+            toggle->setToolTip("Show or hide the " + label.mid(5) + " entry in the navigation bar.");
+        else
+            toggle->setToolTip("Show or hide the " + label.toLower() + " in the workspace.");
         toggle->setChecked(userSettings.value("visibility/" + label, initial).toBool());
         setter(toggle->isChecked());
         connect(toggle, &QCheckBox::toggled, this, [setter, label](bool checked) { setter(checked); QSettings().setValue("visibility/" + label, checked); });
-        settingsForm->addRow(toggle);
+        visibilityGrid->addWidget(toggle, visibilityRow / 2, visibilityRow % 2);
+        ++visibilityRow;
     };
     addVisibility("Navigation bar", true, [this](bool on) { m_navigation->setVisible(on); });
     addVisibility("Status bar", true, [this](bool on) { if (m_status) m_status->setVisible(on); });
@@ -246,8 +335,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         const int index = i;
         addVisibility("Show " + toolVisibility[i], true, [this, index](bool on) { m_toolButtons[index]->setVisible(on); });
     }
-    settingsPanel->body()->addLayout(settingsForm);
-    settingsPanel->body()->addStretch();
+    settingsScroll->setWidget(settingsContent);
+    settingsPanel->body()->addWidget(settingsScroll);
     m_pages->addWidget(settingsPanel);
 
     body->addWidget(m_pages, 1);
