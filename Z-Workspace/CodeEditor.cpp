@@ -15,7 +15,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QFutureWatcher>
+#include <QMimeData>
 #include <QProcess>
 #include <QtConcurrent>
 #include <QStandardPaths>
@@ -339,6 +343,26 @@ void CodeEditor::finishReindex() {
     m_completionAfterIndex = false;
     m_manualAfterIndex = false;
     if (retrigger && hasFocus()) triggerCompletion(manual);
+}
+
+void CodeEditor::dragEnterEvent(QDragEnterEvent* event) {
+    if (event->mimeData()->hasUrls()) event->acceptProposedAction();
+    else QPlainTextEdit::dragEnterEvent(event);
+}
+
+void CodeEditor::dragMoveEvent(QDragMoveEvent* event) {
+    if (event->mimeData()->hasUrls()) event->acceptProposedAction();
+    else QPlainTextEdit::dragMoveEvent(event);
+}
+
+void CodeEditor::dropEvent(QDropEvent* event) {
+    // Dropped files and folders open in the workspace instead of pasting their paths as text.
+    if (event->mimeData()->hasUrls()) {
+        emit urlsDropped(event->mimeData()->urls());
+        event->acceptProposedAction();
+        return;
+    }
+    QPlainTextEdit::dropEvent(event);
 }
 
 void CodeEditor::setHighlightingEnabled(bool enabled) {

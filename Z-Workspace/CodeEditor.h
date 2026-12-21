@@ -4,6 +4,7 @@
 
 #include <QFutureWatcher>
 #include <QPlainTextEdit>
+#include <QUrl>
 
 class QCompleter;
 class QStandardItemModel;
@@ -42,6 +43,9 @@ public:
     void paintGutter(QPaintEvent* event);
 
 protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
@@ -51,6 +55,7 @@ signals:
     void focusLost();
     void zoomChanged(int percent);
     void openLocationRequested(const QString& path, int line, int character);
+    void urlsDropped(const QList<QUrl>& urls);  // files or folders dragged in from the OS
 
 private:
     void editKey(QKeyEvent* event);

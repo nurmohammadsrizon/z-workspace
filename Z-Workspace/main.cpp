@@ -2,6 +2,7 @@
 #include "UiStyle.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QFont>
 #include <QFontDatabase>
 #include <QIcon>
@@ -9,6 +10,8 @@
 
 int main(int argc, char *argv[])
 {
+    // Qt WebEngine (Web Link) and the OpenGL monitors share GL resources; this must be set before QApplication exists.
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QApplication app(argc, argv);
     QApplication::setApplicationName("Z Code");
     QApplication::setApplicationVersion("2.079");

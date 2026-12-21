@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QStringList>
 #include <QTextCharFormat>
 #include <QVector>
 #include <QWidget>
@@ -20,6 +21,9 @@ public:
     ~TerminalWidget() override;
     QString workingDirectory() const;
     void focusInput();
+    // Types and runs a command as if the user had entered it. If the shell is still
+    // starting or busy, the command waits and runs as soon as the next prompt appears.
+    void runCommand(const QString &command);
 
 signals:
     void outputProduced();
@@ -102,4 +106,7 @@ private:
     QHash<QString, bool> m_commandCache;
     bool m_started = false;
     bool m_waitingForPrompt = false;
+    QStringList m_queuedCommands;
+    void dispatchCommand(const QString &command);
+    void drainQueuedCommands();
 };

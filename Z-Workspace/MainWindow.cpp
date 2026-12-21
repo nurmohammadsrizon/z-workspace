@@ -13,6 +13,10 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
@@ -113,6 +117,24 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     editorPanel->body()->setSpacing(0);
     m_workspaceEditor = new WorkspaceEditor(editorPanel);
     editorPanel->body()->addWidget(m_workspaceEditor);
+    setAcceptDrops(true);
+    // Run button: programs run in a brand-new terminal tab, web pages open in Web Link.
+    connect(m_workspaceEditor, &WorkspaceEditor::terminalRunRequested, this, [this](const QString &command, const QString &title) {
+        showTool(1);
+        TerminalWidget *terminal = createTerminalTab(true);
+        if (!terminal) return;
+        const int tab = m_terminalTabs->indexOf(terminal);
+        if (tab >= 0) {
+            m_terminalTabs->setTabText(tab, title);
+            m_terminalTabs->setTabToolTip(tab, title);
+        }
+        terminal->runCommand(command);
+        terminal->focusInput();
+    });
+    connect(m_workspaceEditor, &WorkspaceEditor::browserOpenRequested, this, [this](const QUrl &url) {
+        showTool(4);
+        if (m_browser) m_browser->openUrl(url);
+    });
     connect(m_workspaceEditor, &WorkspaceEditor::focusModeChanged, this, [this](bool focused) {
         m_navigation->setVisible(!focused);
         m_titleBar->setVisible(!focused);
@@ -188,7 +210,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_pages->addWidget(toolsPanel);
 
     auto* browserPanel = new HudPanel("WEB LINK", content);
-    browserPanel->body()->addWidget(new BrowserPanel(browserPanel));
+    m_browser = new BrowserPanel(browserPanel);
+    browserPanel->body()->addWidget(m_browser);
     m_pages->addWidget(browserPanel);
 
     auto* apiPanel = new HudPanel("API TESTER  //  REST WORKBENCH", content);
@@ -648,4 +671,17 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasUrls()) event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    if (!m_workspaceEditor || !event->mimeData()->hasUrls()) return;
+    showTool(0);
+    m_workspaceEditor->openDroppedUrls(event->mimeData()->urls());
+    event->acceptProposedAction();
 }

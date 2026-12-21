@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(ZCode VERSION 2.079 DESCRIPTION "Z Code desktop development environment" HOMEPAGE_URL "https://github.com/nurmohammadsrizon/z-workspace" LANGUAGES CXX)
 
 option(ZCODE_DEVELOPMENT_BUILD "Build with development labeling and diagnostics" OFF)
+option(ZCODE_WITH_WEBENGINE "Use Qt WebEngine (Chromium) for the Web Link panel when it is installed" ON)
 
 include(GNUInstallDirs)
 
@@ -34,6 +35,21 @@ if(QT_VERSION_MAJOR EQUAL 6)
     find_package(Qt6 REQUIRED COMPONENTS OpenGLWidgets)
 endif()
 
+# Qt WebEngine gives Web Link a real browser engine (HTML, CSS, JavaScript, media).
+# It is optional: without it the panel falls back to a basic HTML viewer.
+set(ZCODE_HAS_WEBENGINE OFF)
+if(QT_VERSION_MAJOR EQUAL 6 AND ZCODE_WITH_WEBENGINE)
+    find_package(Qt6 QUIET OPTIONAL_COMPONENTS WebEngineWidgets)
+    if(TARGET Qt6::WebEngineWidgets)
+        set(ZCODE_HAS_WEBENGINE ON)
+    endif()
+endif()
+if(ZCODE_HAS_WEBENGINE)
+    message(STATUS "Qt WebEngine found: Web Link uses the Chromium engine")
+else()
+    message(STATUS "Qt WebEngine not found: Web Link uses the basic HTML viewer")
+endif()
+
 add_executable(zcode
     resources.qrc
     main.cpp
@@ -48,6 +64,7 @@ add_executable(zcode
     CodeEditor.h CodeEditor.cpp
     CodeIntel.h CodeIntel.cpp
     WorkspaceEditor.h WorkspaceEditor.cpp
+    RunSupport.h RunSupport.cpp
     TerminalWidget.h TerminalWidget.cpp
     MainWindow.h MainWindow.cpp
 )
@@ -57,6 +74,10 @@ target_link_libraries(zcode PRIVATE
     Qt${QT_VERSION_MAJOR}::Network
     Qt${QT_VERSION_MAJOR}::Concurrent
 )
+if(ZCODE_HAS_WEBENGINE)
+    target_compile_definitions(zcode PRIVATE ZCODE_WEBENGINE=1)
+    target_link_libraries(zcode PRIVATE Qt6::WebEngineWidgets)
+endif()
 if(ZCODE_DEVELOPMENT_BUILD)
     target_compile_definitions(zcode PRIVATE ZCODE_DEVELOPMENT_BUILD=1)
 endif()

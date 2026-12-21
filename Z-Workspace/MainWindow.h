@@ -12,6 +12,9 @@ class SysMonitor;
 class DashboardBackdrop;
 class QLabel;
 class QCloseEvent;
+class QDragEnterEvent;
+class QDropEvent;
+class BrowserPanel;
 class HudPanel;
 class QStackedWidget;
 class NeonButton;
@@ -29,6 +32,9 @@ protected:
     void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
+    // Folders or files dropped anywhere on the window open in the code editor.
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     void toggleMaximize();
@@ -59,5 +65,6 @@ private:
     bool m_terminalFocused = false;
     bool m_wasMaximized = false;
     WorkspaceEditor *m_workspaceEditor = nullptr;
+    BrowserPanel *m_browser = nullptr;
     QRect m_lastWindowGeometry;
 };

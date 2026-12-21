@@ -1,30 +1,63 @@
 #pragma once
 
-#include <QWidget>
 #include <QUrl>
 #include <QVector>
+#include <QWidget>
 
+class QLabel;
 class QLineEdit;
+class QProgressBar;
+class QPushButton;
+class QSplitter;
+#ifdef ZCODE_WEBENGINE
+class QWebEnginePage;
+class QWebEngineProfile;
+class QWebEngineView;
+#else
 class QNetworkAccessManager;
-class QNetworkReply;
 class QTextBrowser;
+#endif
 
-// Lightweight embedded web viewer. It intentionally stays inside Z Code and never launches an external browser.
+// Embedded browser. With Qt WebEngine (Chromium) it renders full websites: HTML, CSS,
+// JavaScript, media, history, downloads and DevTools. Without that module it falls back
+// to a basic HTML viewer. It never launches an external browser.
 class BrowserPanel : public QWidget {
     Q_OBJECT
 public:
     explicit BrowserPanel(QWidget* parent = nullptr);
+    ~BrowserPanel() override;
+
+    // Loads a web address or a local file (file:// URL). Reloads when it is already shown.
+    void openUrl(const QUrl& url);
+    static bool hasWebEngine();
 
 private:
     void navigate();
-    void loadUrl(const QUrl& url, bool addToHistory = true);
     void goBack();
     void goForward();
-    void reload();
+    void reloadOrStop();
+    void showStartPage();
+    void setStatus(const QString& text);
 
     QLineEdit* m_address = nullptr;
+    QLabel* m_status = nullptr;
+    QProgressBar* m_progress = nullptr;
+    QPushButton* m_reloadButton = nullptr;
+    QPushButton* m_backButton = nullptr;
+    QPushButton* m_forwardButton = nullptr;
+
+#ifdef ZCODE_WEBENGINE
+    void toggleDevTools();
+    QWebEngineProfile* m_profile = nullptr;
+    QWebEngineView* m_view = nullptr;
+    QWebEngineView* m_devTools = nullptr;
+    QSplitter* m_split = nullptr;
+    bool m_loading = false;
+#else
+    void loadUrl(const QUrl& url, bool addToHistory = true);
     QTextBrowser* m_view = nullptr;
     QNetworkAccessManager* m_network = nullptr;
     QVector<QUrl> m_history;
     int m_historyIndex = -1;
+#endif
 };

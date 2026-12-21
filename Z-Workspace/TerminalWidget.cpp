@@ -700,6 +700,33 @@ void TerminalWidget::handleOsc(const QString &payload)
     }
     m_waitingForPrompt = false;
     appendPrompt();
+    drainQueuedCommands();
+}
+
+void TerminalWidget::runCommand(const QString &command)
+{
+    if (command.trimmed().isEmpty()) return;
+    m_queuedCommands.push_back(command);
+    // Ready means a prompt is on screen and nothing is running. Otherwise the next prompt starts it.
+    if (m_promptShown && !m_waitingForPrompt) drainQueuedCommands();
+}
+
+void TerminalWidget::drainQueuedCommands()
+{
+    if (m_queuedCommands.isEmpty()) return;
+    const QString next = m_queuedCommands.takeFirst();
+    // Deferred so the prompt that triggered this has finished painting.
+    QTimer::singleShot(0, this, [this, next] {
+        if (m_waitingForPrompt || !shellRunning()) { m_queuedCommands.push_front(next); return; }
+        dispatchCommand(next);
+    });
+}
+
+void TerminalWidget::dispatchCommand(const QString &command)
+{
+    m_currentInput = command;
+    renderInput();
+    submitCommand();
 }
 
 // ───────────── Document output ─────────────
