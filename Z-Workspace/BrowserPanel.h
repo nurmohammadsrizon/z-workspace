@@ -9,6 +9,7 @@ class QLineEdit;
 class QProgressBar;
 class QPushButton;
 class QSplitter;
+class QTabWidget;
 #ifdef ZCODE_WEBENGINE
 class QWebEnginePage;
 class QWebEngineProfile;
@@ -36,7 +37,6 @@ private:
     void goBack();
     void goForward();
     void reloadOrStop();
-    void showStartPage();
     void setStatus(const QString& text);
 
     QLineEdit* m_address = nullptr;
@@ -48,12 +48,17 @@ private:
 
 #ifdef ZCODE_WEBENGINE
     void toggleDevTools();
+    QWebEngineView* createTab(bool activate);
+    void closeTab(int index);
+    void selectTab(int index);
+    void updateControls();
     QWebEngineProfile* m_profile = nullptr;
-    QWebEngineView* m_view = nullptr;
+    QTabWidget* m_tabs = nullptr;
+    QWebEngineView* m_view = nullptr;  // the view of the current tab
     QWebEngineView* m_devTools = nullptr;
     QSplitter* m_split = nullptr;
-    bool m_loading = false;
 #else
+    void showStartPage();
     void loadUrl(const QUrl& url, bool addToHistory = true);
     QTextBrowser* m_view = nullptr;
     QNetworkAccessManager* m_network = nullptr;

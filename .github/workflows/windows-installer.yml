@@ -77,7 +77,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential cmake dpkg-dev qt6-base-dev qt6-base-dev-tools libqt6opengl6-dev libgl1-mesa-dev
+          sudo apt-get install --yes build-essential cmake dpkg-dev qt6-base-dev qt6-base-dev-tools libqt6opengl6-dev libgl1-mesa-dev qt6-webengine-dev
 
       - name: Configure and build
         run: |

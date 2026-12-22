@@ -1,19 +1,19 @@
 #pragma once
 #include <QElapsedTimer>
-#include <QOpenGLWidget>
 #include <QTimer>
 #include <QVector>
+#include <QWidget>
 
 class QProcess;
 
 // Live host telemetry for CPU, RAM, GPU (where exposed), and network throughput.
-class SysMonitor : public QOpenGLWidget {
+class SysMonitor : public QWidget {
     Q_OBJECT
 public:
     explicit SysMonitor(QWidget* parent = nullptr);
     void setActive(bool active);
     void setFrameInterval(int ms) { m_frameTimer.setInterval(qMax(200, ms)); }
-    QSize minimumSizeHint() const override { return QSize(240, 190); }
+    QSize minimumSizeHint() const override { return QSize(240, 320); }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -45,7 +45,7 @@ private:
 };
 
 // Sweeping proximity radar. Blips spawn randomly and whenever the terminal produces output.
-class RadarWidget : public QOpenGLWidget {
+class RadarWidget : public QWidget {
     Q_OBJECT
 public:
     explicit RadarWidget(QWidget* parent = nullptr);

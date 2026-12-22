@@ -11,6 +11,7 @@
 #include <QRandomGenerator>
 #include <QSysInfo>
 #include <QShowEvent>
+#include <QThread>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -78,9 +79,11 @@ void drawGraph(QPainter& p, const QRectF& r, const QVector<float>& h, const QCol
 
 // ───────────────────────────── SysMonitor ─────────────────────────────
 
-SysMonitor::SysMonitor(QWidget* parent) : QOpenGLWidget(parent) {
+SysMonitor::SysMonitor(QWidget* parent) : QWidget(parent) {
+    // A plain raster widget: a QOpenGLWidget here conflicts with the Chromium view
+    // used by Web Link (one window can only use one graphics API) and stays blank.
     m_frameTimer.setInterval(250);
-    m_sampleTimer.setInterval(1500);
+    m_sampleTimer.setInterval(1000);
     connect(&m_frameTimer, &QTimer::timeout, this, [this] { frame(); });
     connect(&m_sampleTimer, &QTimer::timeout, this, [this] { sample(); });
     m_clock.start();
@@ -89,13 +92,13 @@ SysMonitor::SysMonitor(QWidget* parent) : QOpenGLWidget(parent) {
 }
 
 void SysMonitor::showEvent(QShowEvent* event) {
-    QOpenGLWidget::showEvent(event);
+    QWidget::showEvent(event);
     setActive(true);
 }
 
 void SysMonitor::hideEvent(QHideEvent* event) {
     setActive(false);
-    QOpenGLWidget::hideEvent(event);
+    QWidget::hideEvent(event);
 }
 
 void SysMonitor::setActive(bool active) {
@@ -120,8 +123,9 @@ void SysMonitor::discoverHardware() {
 #else
     QFile cpu("/proc/cpuinfo");
     if (cpu.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        while (!cpu.atEnd()) {
-            const QString line = QString::fromUtf8(cpu.readLine()).trimmed();
+        // /proc files report a size of 0, so read them whole instead of looping on atEnd().
+        for (const QByteArray& raw : cpu.readAll().split('\n')) {
+            const QString line = QString::fromUtf8(raw).trimmed();
             if (line.startsWith("model name") || line.startsWith("Hardware")) {
                 m_cpuModel = line.section(':', 1).trimmed();
                 break;
@@ -242,8 +246,7 @@ void SysMonitor::sample() {
     QFile st("/proc/stat");
     if (st.open(QIODevice::ReadOnly | QIODevice::Text)) {
         QVector<CpuTimes> cur;
-        while (!st.atEnd()) {
-            const QByteArray line = st.readLine();
+        for (const QByteArray& line : st.readAll().split('\n')) {
             if (!line.startsWith("cpu")) break;
             const QList<QByteArray> f = line.simplified().split(' ');
             quint64 total = 0, idle = 0;
@@ -272,8 +275,7 @@ void SysMonitor::sample() {
     QFile mi("/proc/meminfo");
     if (mi.open(QIODevice::ReadOnly | QIODevice::Text)) {
         double total = 0, avail = 0;
-        while (!mi.atEnd()) {
-            const QByteArray l = mi.readLine();
+        for (const QByteArray& l : mi.readAll().split('\n')) {
             if (l.startsWith("MemTotal:")) total = l.simplified().split(' ').value(1).toDouble();
             else if (l.startsWith("MemAvailable:")) avail = l.simplified().split(' ').value(1).toDouble();
         }
@@ -288,9 +290,9 @@ void SysMonitor::sample() {
     QFile nd("/proc/net/dev");
     if (nd.open(QIODevice::ReadOnly | QIODevice::Text)) {
         quint64 rx = 0, tx = 0;
-        nd.readLine(); nd.readLine();
-        while (!nd.atEnd()) {
-            const QString l = QString::fromUtf8(nd.readLine());
+        // The two header lines have no ':' and are skipped below.
+        for (const QByteArray& raw : nd.readAll().split('\n')) {
+            const QString l = QString::fromUtf8(raw);
             const int c = l.indexOf(':');
             if (c < 0) continue;
             if (l.left(c).trimmed() == "lo") continue;
@@ -321,8 +323,8 @@ void SysMonitor::sample() {
 }
 
 void SysMonitor::frame() {
-    m_cpuDisp += (m_cpu - m_cpuDisp) * 0.12f;
-    m_memDisp += (m_mem - m_memDisp) * 0.12f;
+    m_cpuDisp += (m_cpu - m_cpuDisp) * 0.45f;
+    m_memDisp += (m_mem - m_memDisp) * 0.45f;
     m_gpuDisp += (m_gpu - m_gpuDisp) * 0.12f;
     for (int i = 0; i < m_coreDisp.size() && i < m_core.size(); ++i) m_coreDisp[i] += (m_core[i] - m_coreDisp[i]) * 0.18f;
     update();
@@ -333,7 +335,30 @@ void SysMonitor::paintEvent(QPaintEvent*) {
     p.fillRect(rect(), QColor(3, 8, 22));
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
-    const int W = width(), H = height();
+    const int W = width();
+
+    // Headline gauges: how much of the whole computer's CPU and RAM is in use.
+    constexpr int kGauges = 130;
+    auto gauge = [&](qreal centreX, float value, const QColor& colour, const QString& name, const QString& detail) {
+        const QRectF ring(centreX - 44, 8, 88, 88);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(withAlpha(colour, 40), 9, Qt::SolidLine, Qt::FlatCap));
+        p.drawEllipse(ring);
+        p.setPen(QPen(colour, 9, Qt::SolidLine, Qt::FlatCap));
+        p.drawArc(ring, 90 * 16, -int(qBound(0.f, value, 1.f) * 360 * 16));
+        p.setFont(mono(17, true));
+        p.setPen(colour);
+        p.drawText(ring, Qt::AlignCenter, QString("%1%").arg(qRound(value * 100)));
+        p.setFont(mono(8, true));
+        p.drawText(QRectF(centreX - W / 4.0, 101, W / 2.0, 14), Qt::AlignCenter, name);
+        p.setFont(mono(7));
+        p.setPen(withAlpha(colour, 170));
+        p.drawText(QRectF(centreX - W / 4.0, 114, W / 2.0, 12), Qt::AlignCenter, detail);
+    };
+    gauge(W * 0.25, m_cpuDisp, th.primary, "CPU USAGE", QString("%1 CORES").arg(QThread::idealThreadCount()));
+    gauge(W * 0.75, m_memDisp, th.accent, "RAM USAGE", QString("%1 / %2 GB").arg(m_memUsed, 0, 'f', 1).arg(m_memTotal, 0, 'f', 1));
+    p.translate(0, kGauges);
+    const int H = height() - kGauges;
 
     // CPU
     p.setFont(mono(8, true));
@@ -341,7 +366,7 @@ void SysMonitor::paintEvent(QPaintEvent*) {
     p.drawText(QPointF(0, 11), QString("CPU  %1%").arg(int(m_cpuDisp * 100), 3));
     p.setPen(withAlpha(th.primary, 140));
     p.drawText(QRectF(0, 0, W, 14), Qt::AlignRight,
-               QString("%1 CORES  //  %2").arg(m_core.size()).arg(m_cpuModel.left(26)));
+               QString("%1 CORES  //  %2").arg(QThread::idealThreadCount()).arg(m_cpuModel.left(26)));
     drawGraph(p, QRectF(0, 17, W, 34), m_cpuHist, th.primary, 1.0f);
 
     // Per-core bars
@@ -401,7 +426,7 @@ void SysMonitor::paintEvent(QPaintEvent*) {
 
 // ───────────────────────────── RadarWidget ─────────────────────────────
 
-RadarWidget::RadarWidget(QWidget* parent) : QOpenGLWidget(parent) {
+RadarWidget::RadarWidget(QWidget* parent) : QWidget(parent) {
     m_timer.setInterval(120);
     m_lastPing.start();
     for (int i = 0; i < 4; ++i) addBlip();
@@ -488,7 +513,7 @@ void RadarWidget::paintEvent(QPaintEvent*) {
     p.drawLine(c, QPointF(c.x() + r * std::sin(sr), c.y() - r * std::cos(sr)));
 
     // Blips
-    p.setFont(mono(6));
+    p.setFont(mono(8));
     for (const Blip& b : m_blips) {
         const qreal a = b.ang * 3.14159265 / 180.0;
         const QPointF pt(c.x() + b.rad * r * std::sin(a), c.y() - b.rad * r * std::cos(a));
@@ -502,10 +527,8 @@ void RadarWidget::paintEvent(QPaintEvent*) {
             p.setPen(QPen(withAlpha(col, int(b.flash * 200)), 1));
             p.drawEllipse(pt, 3 + (1 - b.flash) * 12, 3 + (1 - b.flash) * 12);
         }
-        if (b.flash > 0.25f) {
-            p.setPen(withAlpha(col, int(b.flash * 230)));
-            p.drawText(pt + QPointF(6, -4), "0x" + b.label);
-        }
+        p.setPen(withAlpha(col, 140 + int(b.flash * 115)));
+        p.drawText(pt + QPointF(6, -4), "0x" + b.label);
     }
 
     p.setFont(mono(7));

@@ -12,6 +12,11 @@ int main(int argc, char *argv[])
 {
     // Qt WebEngine (Web Link) and the OpenGL monitors share GL resources; this must be set before QApplication exists.
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    // Web Link: music and video must keep playing while another tool is on screen,
+    // so Chromium must not throttle or pause pages it considers to be in the background.
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", qgetenv("QTWEBENGINE_CHROMIUM_FLAGS") +
+            " --disable-background-timer-throttling --disable-renderer-backgrounding"
+            " --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required");
     QApplication app(argc, argv);
     QApplication::setApplicationName("Z Code");
     QApplication::setApplicationVersion("2.079");

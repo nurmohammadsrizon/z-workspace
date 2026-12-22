@@ -4,15 +4,18 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStandardPaths>
+#include <QTabWidget>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -23,6 +26,8 @@
 #include <QWebEngineNewWindowRequest>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
+#include <QWebEngineScript>
+#include <QWebEngineScriptCollection>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 #else
@@ -38,7 +43,7 @@ const char* kStartPage =
     "<html><body style='margin:0;background:#020611;color:#c9f7ff;font-family:Segoe UI,Arial,sans-serif;'>"
     "<div style='padding:40px'><h1 style='color:#00f0ff;letter-spacing:2px'>Z CODE // WEB LINK</h1>"
     "<p>Type a web address or search term above. HTML files run from the editor open here too.</p>"
-    "<p style='color:#8fb7c4'>Shortcuts: Ctrl+L address bar &nbsp;&bull;&nbsp; F5 reload &nbsp;&bull;&nbsp; Alt+Left / Alt+Right back and forward</p>"
+    "<p style='color:#8fb7c4'>Shortcuts: Ctrl+T new tab &nbsp;&bull;&nbsp; Ctrl+W close tab &nbsp;&bull;&nbsp; Ctrl+L address bar &nbsp;&bull;&nbsp; F5 reload &nbsp;&bull;&nbsp; Alt+Left / Alt+Right back and forward</p>"
     "</div></body></html>";
 
 QUrl urlFromInput(const QString& typed) {
@@ -54,6 +59,26 @@ QUrl urlFromInput(const QString& typed) {
     }
     return url;
 }
+
+#ifdef ZCODE_WEBENGINE
+// Qt tells a page it is hidden as soon as its widget is hidden, and sites such as
+// YouTube Music react by pausing. Keep every tab marked visible so it keeps running.
+class KeepAliveView : public QWebEngineView {
+public:
+    using QWebEngineView::QWebEngineView;
+
+protected:
+    bool event(QEvent* e) override {
+        const bool handled = QWebEngineView::event(e);
+        if (e->type() == QEvent::Hide && page()) page()->setVisible(true);
+        return handled;
+    }
+};
+
+bool isBlank(const QWebEngineView* view) {
+    return view->url().isEmpty() || view->url() == QUrl(QStringLiteral("about:blank"));
+}
+#endif
 }  // namespace
 
 bool BrowserPanel::hasWebEngine() {
@@ -115,18 +140,42 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
 #ifdef ZCODE_WEBENGINE
     // A named profile keeps cookies, logins and cache between sessions.
     m_profile = new QWebEngineProfile(QStringLiteral("zcode"), this);
+    // Some sites reject embedded browsers, so identify as the Chromium we are.
+    QString agent = m_profile->httpUserAgent();
+    agent.remove(QRegularExpression(QStringLiteral("QtWebEngine/\\S+ ")));
+    m_profile->setHttpUserAgent(agent);
+    // Hiding a tab briefly tells the page it is hidden. Runs before any site code so
+    // pages never see that and therefore never pause themselves.
+    QWebEngineScript stayVisible;
+    stayVisible.setName(QStringLiteral("zcode-stay-visible"));
+    stayVisible.setInjectionPoint(QWebEngineScript::DocumentCreation);
+    stayVisible.setWorldId(QWebEngineScript::MainWorld);
+    stayVisible.setRunsOnSubFrames(true);
+    stayVisible.setSourceCode(QStringLiteral(
+        "Object.defineProperty(Document.prototype,'hidden',{get:()=>false,configurable:true});"
+        "Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible',configurable:true});"
+        "for(const t of ['visibilitychange','webkitvisibilitychange'])"
+        "window.addEventListener(t,e=>e.stopImmediatePropagation(),true);"));
+    m_profile->scripts()->insert(stayVisible);
     m_split = new QSplitter(Qt::Vertical, this);
-    m_view = new QWebEngineView(m_split);
-    auto* page = new QWebEnginePage(m_profile, m_view);
-    m_view->setPage(page);
-    QWebEngineSettings* settings = page->settings();
-    settings->setAttribute(QWebEngineSettings::JavascriptEnabled, true);
-    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
-    settings->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
-    settings->setAttribute(QWebEngineSettings::PluginsEnabled, true);
-    settings->setAttribute(QWebEngineSettings::ScrollAnimatorEnabled, true);
-    settings->setAttribute(QWebEngineSettings::ErrorPageEnabled, true);
-    m_split->addWidget(m_view);
+    m_tabs = new QTabWidget(m_split);
+    m_tabs->setDocumentMode(true);
+    m_tabs->setTabsClosable(true);
+    m_tabs->setMovable(true);
+    m_tabs->setUsesScrollButtons(true);
+    m_tabs->setElideMode(Qt::ElideRight);
+    m_tabs->setStyleSheet(
+        "QTabWidget::pane { border:1px solid rgba(0,240,255,95); background:#030816; }"
+        "QTabBar::tab { background:#091426; color:#82b8c8; padding:6px 10px; border:1px solid #112a3e; width:170px; }"
+        "QTabBar::tab:selected { background:#102237; color:#c9f7ff; border-bottom:2px solid #00f0ff; }");
+    auto* newTab = new NeonButton("+ TAB", this);
+    newTab->setToolTip("New tab (Ctrl+T)");
+    newTab->setCursor(Qt::PointingHandCursor);
+    bar->insertWidget(bar->indexOf(m_address), newTab);
+    connect(newTab, &QPushButton::clicked, this, [this] { createTab(true); m_address->setFocus(); });
+    connect(m_tabs, &QTabWidget::tabCloseRequested, this, &BrowserPanel::closeTab);
+    connect(m_tabs, &QTabWidget::currentChanged, this, &BrowserPanel::selectTab);
+    m_split->addWidget(m_tabs);
     m_split->setStretchFactor(0, 1);
     layout->addWidget(m_split, 1);
 #else
@@ -174,30 +223,16 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
     devToolsShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(devToolsShortcut, &QShortcut::activated, this, [devTools] { devTools->toggle(); });
 
-    connect(m_view, &QWebEngineView::urlChanged, this, [this](const QUrl& url) {
-        if (!m_address->hasFocus() && url.toString() != QLatin1String("about:blank")) m_address->setText(url.toString());
-        m_backButton->setEnabled(m_view->history()->canGoBack());
-        m_forwardButton->setEnabled(m_view->history()->canGoForward());
-    });
-    connect(m_view, &QWebEngineView::titleChanged, this, [this](const QString& title) { setStatus(title); });
-    connect(m_view, &QWebEngineView::loadStarted, this, [this] {
-        m_loading = true;
-        m_progress->setValue(0);
-        m_progress->show();
-        m_reloadButton->setToolTip("Stop loading");
-    });
-    connect(m_view, &QWebEngineView::loadProgress, this, [this](int percent) { m_progress->setValue(percent); });
-    connect(m_view, &QWebEngineView::loadFinished, this, [this](bool ok) {
-        m_loading = false;
-        m_progress->hide();
-        m_reloadButton->setToolTip("Reload (F5)");
-        if (!ok) setStatus("The page could not be loaded completely.");
-        m_backButton->setEnabled(m_view->history()->canGoBack());
-        m_forwardButton->setEnabled(m_view->history()->canGoForward());
-    });
-    connect(page, &QWebEnginePage::linkHovered, this, [this](const QUrl& url) { if (!url.isEmpty()) setStatus(url.toString()); });
-    // Links that ask for a new window or tab (target=_blank, window.open) load in this view.
-    connect(page, &QWebEnginePage::newWindowRequested, this, [this](QWebEngineNewWindowRequest& request) { openUrl(request.requestedUrl()); });
+    auto addShortcut = [this](const char* keys, auto slot) {
+        auto* shortcut = new QShortcut(QKeySequence(QLatin1String(keys)), this);
+        shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(shortcut, &QShortcut::activated, this, slot);
+    };
+    addShortcut("Ctrl+T", [this] { createTab(true); m_address->setFocus(); });
+    addShortcut("Ctrl+W", [this] { closeTab(m_tabs->currentIndex()); });
+    addShortcut("Ctrl+Tab", [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % m_tabs->count()); });
+    addShortcut("Ctrl+Shift+Tab", [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + m_tabs->count() - 1) % m_tabs->count()); });
+
     connect(m_profile, &QWebEngineProfile::downloadRequested, this, [this](QWebEngineDownloadRequest* download) {
         const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         download->setDownloadDirectory(folder);
@@ -216,7 +251,11 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
 #endif
     m_backButton->setEnabled(false);
     m_forwardButton->setEnabled(false);
+#ifdef ZCODE_WEBENGINE
+    createTab(true);
+#else
     showStartPage();
+#endif
 }
 
 BrowserPanel::~BrowserPanel() {
@@ -224,31 +263,138 @@ BrowserPanel::~BrowserPanel() {
     // The page must be destroyed before the profile it belongs to.
     delete m_devTools;
     m_devTools = nullptr;
-    delete m_view;
+    if (m_tabs) {
+        m_tabs->disconnect(this);
+        while (m_tabs->count() > 0) delete m_tabs->widget(0);
+    }
     m_view = nullptr;
 #endif
 }
 
 void BrowserPanel::setStatus(const QString& text) { m_status->setText(text); }
 
-void BrowserPanel::showStartPage() {
-#ifdef ZCODE_WEBENGINE
-    m_view->setHtml(QString::fromLatin1(kStartPage), QUrl(QStringLiteral("about:blank")));
-#else
-    m_view->setHtml(QString::fromLatin1(kStartPage));
+#ifndef ZCODE_WEBENGINE
+void BrowserPanel::showStartPage() { m_view->setHtml(QString::fromLatin1(kStartPage)); }
 #endif
-}
 
 void BrowserPanel::navigate() {
     const QString typed = m_address->text().trimmed();
     if (typed.isEmpty()) return;
+#ifdef ZCODE_WEBENGINE
+    // Typed addresses always load in the current tab.
+    const QUrl url = urlFromInput(typed);
+    if (!url.isValid()) return;
+    m_view->setFocus();
+    if (m_view->url() == url) m_view->reload();
+    else m_view->load(url);
+#else
     openUrl(urlFromInput(typed));
+#endif
 }
 
 #ifdef ZCODE_WEBENGINE
 
+QWebEngineView* BrowserPanel::createTab(bool activate) {
+    auto* view = new KeepAliveView(m_tabs);
+    auto* page = new QWebEnginePage(m_profile, view);
+    view->setPage(page);
+    QWebEngineSettings* settings = page->settings();
+    settings->setAttribute(QWebEngineSettings::JavascriptEnabled, true);
+    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
+    settings->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, true);
+    settings->setAttribute(QWebEngineSettings::PluginsEnabled, true);
+    settings->setAttribute(QWebEngineSettings::ScrollAnimatorEnabled, true);
+    settings->setAttribute(QWebEngineSettings::ErrorPageEnabled, true);
+    settings->setAttribute(QWebEngineSettings::PlaybackRequiresUserGesture, false);
+
+    auto updateTitle = [this, view] {
+        const int index = m_tabs->indexOf(view);
+        if (index < 0) return;
+        const QString title = isBlank(view) || view->title().isEmpty() ? QStringLiteral("New tab") : view->title();
+        QString label = view->page()->recentlyAudible() ? QString::fromUtf8("♪ ") + title : title;
+        label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        m_tabs->setTabText(index, label);
+        m_tabs->setTabToolTip(index, title);
+    };
+    connect(view, &QWebEngineView::urlChanged, this, [this, view, updateTitle] {
+        updateTitle();
+        if (view == m_view) updateControls();
+    });
+    connect(view, &QWebEngineView::titleChanged, this, [this, view, updateTitle](const QString& title) {
+        updateTitle();
+        if (view == m_view) setStatus(isBlank(view) ? QString() : title);
+    });
+    connect(page, &QWebEnginePage::recentlyAudibleChanged, this, updateTitle);
+    connect(view, &QWebEngineView::loadStarted, this, [this, view] {
+        view->setProperty("loading", true);
+        view->setProperty("progress", 0);
+        if (view == m_view) updateControls();
+    });
+    connect(view, &QWebEngineView::loadProgress, this, [this, view](int percent) {
+        view->setProperty("progress", percent);
+        if (view == m_view) m_progress->setValue(percent);
+    });
+    connect(view, &QWebEngineView::loadFinished, this, [this, view](bool ok) {
+        view->setProperty("loading", false);
+        if (view != m_view) return;
+        updateControls();
+        if (!ok) setStatus("The page could not be loaded completely.");
+    });
+    connect(page, &QWebEnginePage::linkHovered, this, [this](const QUrl& url) { if (!url.isEmpty()) setStatus(url.toString()); });
+    // target=_blank and window.open get their own tab; openIn keeps sign-in pop-ups working.
+    connect(page, &QWebEnginePage::newWindowRequested, this, [this](QWebEngineNewWindowRequest& request) {
+        request.openIn(createTab(request.destination() != QWebEngineNewWindowRequest::InNewBackgroundTab)->page());
+    });
+    connect(page, &QWebEnginePage::windowCloseRequested, this, [this, view] { closeTab(m_tabs->indexOf(view)); });
+
+    m_tabs->addTab(view, "New tab");
+    view->setHtml(QString::fromLatin1(kStartPage), QUrl(QStringLiteral("about:blank")));
+    if (activate) m_tabs->setCurrentWidget(view);
+    return view;
+}
+
+void BrowserPanel::closeTab(int index) {
+    if (index < 0 || index >= m_tabs->count()) return;
+    // Open the replacement first so there is always a current tab.
+    if (m_tabs->count() == 1) createTab(false);
+    QWidget* view = m_tabs->widget(index);
+    m_tabs->removeTab(index);
+    view->deleteLater();
+}
+
+void BrowserPanel::selectTab(int index) {
+    auto* view = qobject_cast<QWebEngineView*>(m_tabs->widget(index));
+    if (!view || view == m_view) return;
+    // DevTools follows the current tab.
+    if (m_devTools && m_view) m_view->page()->setDevToolsPage(nullptr);
+    m_view = view;
+    if (m_devTools) m_view->page()->setDevToolsPage(m_devTools->page());
+    setStatus(isBlank(m_view) ? QString() : m_view->title());
+    updateControls();
+}
+
+void BrowserPanel::updateControls() {
+    m_address->setText(isBlank(m_view) ? QString() : m_view->url().toString());
+    const bool loading = m_view->property("loading").toBool();
+    m_progress->setValue(m_view->property("progress").toInt());
+    m_progress->setVisible(loading);
+    m_reloadButton->setToolTip(loading ? "Stop loading" : "Reload (F5)");
+    m_backButton->setEnabled(m_view->history()->canGoBack());
+    m_forwardButton->setEnabled(m_view->history()->canGoForward());
+}
+
 void BrowserPanel::openUrl(const QUrl& url) {
     if (!url.isValid() || url.isEmpty()) return;
+    // A file run from the editor must not replace a page that is open (for example music).
+    if (url.isLocalFile() && !isBlank(m_view) && m_view->url() != url) {
+        QWebEngineView* target = nullptr;
+        for (int i = 0; i < m_tabs->count() && !target; ++i) {
+            auto* view = qobject_cast<QWebEngineView*>(m_tabs->widget(i));
+            if (view->url() == url || isBlank(view)) target = view;
+        }
+        if (target) m_tabs->setCurrentWidget(target);
+        else createTab(true);
+    }
     m_address->setText(url.toString());
     if (m_view->url() == url) m_view->reload();  // an unchanged address would otherwise not refresh
     else m_view->load(url);
@@ -258,7 +404,7 @@ void BrowserPanel::goBack() { m_view->back(); }
 void BrowserPanel::goForward() { m_view->forward(); }
 
 void BrowserPanel::reloadOrStop() {
-    if (m_loading) m_view->stop();
+    if (m_view->property("loading").toBool()) m_view->stop();
     else m_view->reload();
 }
 

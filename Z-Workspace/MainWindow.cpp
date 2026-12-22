@@ -645,7 +645,7 @@ void MainWindow::updateAnimationLoad()
 {
     QWidget *focus = QApplication::focusWidget();
     const bool typing = focus && m_activePage && m_activePage->isAncestorOf(focus);
-    const bool systemPageActive = m_pages && m_pages->currentIndex() == 2 && !isMinimized() && isActiveWindow();
+    const bool systemPageActive = m_pages && m_pages->currentIndex() == 2 && !isMinimized();
     if (m_monitor) {
         m_monitor->setFrameInterval(typing ? 400 : 250);
         m_monitor->setActive(systemPageActive);
