@@ -133,7 +133,7 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
     m_progress->hide();
     layout->addWidget(m_progress);
 
-    setStyleSheet("QLineEdit { background: rgba(2,6,17,235); color: #c9f7ff; border: 1px solid rgba(0,240,255,110); padding: 7px; }"
+    setStyleSheet("QLineEdit { background: rgba(2,6,17,235); color: #c9f7ff; border: 1px solid rgba(0,240,255,110); padding: 7px; border-radius: 6px; }"
                   "QLineEdit:focus { border: 1px solid #00f0ff; }"
                   "QTextBrowser { background: rgba(2,6,17,235); color: #c9f7ff; border: 1px solid rgba(0,240,255,110); padding: 7px; }");
 
@@ -157,6 +157,35 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent) {
         "for(const t of ['visibilitychange','webkitvisibilitychange'])"
         "window.addEventListener(t,e=>e.stopImmediatePropagation(),true);"));
     m_profile->scripts()->insert(stayVisible);
+    // If YouTube's player reports an error, reload at the same position (at most
+    // three times in five minutes, so a video that really is unavailable cannot loop).
+    QWebEngineScript recover;
+    recover.setName(QStringLiteral("zcode-youtube-recover"));
+    recover.setInjectionPoint(QWebEngineScript::DocumentReady);
+    recover.setWorldId(QWebEngineScript::MainWorld);
+    recover.setSourceCode(QStringLiteral(R"JS(
+(() => {
+  if (!/(^|\.)youtube\.com$/.test(location.hostname)) return;
+  let hooked = null, position = 0;
+  const retry = () => {
+    const now = Date.now();
+    const tries = JSON.parse(sessionStorage.getItem('zcodeRetry') || '[]').filter(t => now - t < 300000);
+    if (tries.length >= 3) return;
+    sessionStorage.setItem('zcodeRetry', JSON.stringify(tries.concat(now)));
+    const url = new URL(location.href);
+    if (position > 5) url.searchParams.set('t', Math.floor(position));
+    setTimeout(() => location.replace(url.href), 1500);
+  };
+  setInterval(() => {
+    const player = document.getElementById('movie_player');
+    if (!player || !player.addEventListener) return;
+    const video = player.querySelector('video');
+    if (video && video.currentTime > 0) position = video.currentTime;
+    if (player !== hooked) { hooked = player; player.addEventListener('onError', retry); }
+  }, 2000);
+})();
+)JS"));
+    m_profile->scripts()->insert(recover);
     m_split = new QSplitter(Qt::Vertical, this);
     m_tabs = new QTabWidget(m_split);
     m_tabs->setDocumentMode(true);

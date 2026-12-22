@@ -55,6 +55,7 @@ add_executable(zcode
     main.cpp
     Theme.h
     Fx.h Fx.cpp
+    Polish.h Polish.cpp
     Widgets.h Widgets.cpp
     Monitors.h Monitors.cpp
     OperationsPanel.h OperationsPanel.cpp

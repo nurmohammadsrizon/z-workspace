@@ -9,6 +9,12 @@
 inline QString arrowStyleSheet()
 {
     return QStringLiteral(
+        "QLineEdit, QComboBox, QAbstractSpinBox { border-radius:6px; }"
+        "QToolTip { background:#081426; color:#e8fbff; border:1px solid #286073; padding:5px 8px; }"
+        "QScrollBar:vertical { background:#07101e; width:10px; border:0; }"
+        "QScrollBar::handle:vertical { background:#245367; min-height:28px; border-radius:5px; }"
+        "QScrollBar::handle:vertical:hover { background:#00aebe; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }"
         "QComboBox::down-arrow { image:url(:/ui/arrow-down.png); width:12px; height:12px; }"
         "QComboBox::down-arrow:hover, QComboBox::down-arrow:on { image:url(:/ui/arrow-down-hover.png); }"
         "QComboBox::down-arrow:disabled { image:url(:/ui/arrow-down-disabled.png); }"

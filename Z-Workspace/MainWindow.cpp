@@ -4,6 +4,7 @@
 #include "ApiTesterPanel.h"
 #include "Fx.h"
 #include "Monitors.h"
+#include "Polish.h"
 #include "OperationsPanel.h"
 #include "TerminalWidget.h"
 #include "Theme.h"
@@ -22,12 +23,10 @@
 #include <QDir>
 #include <QEvent>
 #include <QFrame>
-#include <QGraphicsBlurEffect>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QKeySequence>
-#include <QPropertyAnimation>
 #include <QPushButton>
 #include <QFontComboBox>
 #include <QFontDatabase>
@@ -170,7 +169,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             if (m_status) m_status->setCwd(m_terminal->workingDirectory());
             m_terminal->focusInput();
         }
-        animateTerminalSwitch();
     });
     auto *nextTerminalShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Tab")), m_terminalTabs);
     nextTerminalShortcut->setContext(Qt::WidgetWithChildrenShortcut);
@@ -209,10 +207,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     });
     m_pages->addWidget(toolsPanel);
 
+    // Web Link is not a child of the stack: a hidden web view can interrupt playback, so
+    // it is laid over an empty page and only moved off screen while another tool is used.
     auto* browserPanel = new HudPanel("WEB LINK", content);
     m_browser = new BrowserPanel(browserPanel);
     browserPanel->body()->addWidget(m_browser);
-    m_pages->addWidget(browserPanel);
+    m_browserPanel = browserPanel;
+    m_browserSlot = new QWidget(content);
+    m_browserSlot->installEventFilter(this);
+    m_pages->addWidget(m_browserSlot);
 
     auto* apiPanel = new HudPanel("API TESTER  //  REST WORKBENCH", content);
     apiPanel->body()->setContentsMargins(8, 34, 8, 8);
@@ -312,6 +315,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     };
     connect(fontFamily, &QFontComboBox::currentFontChanged, this, [applyEditorFont](const QFont&) { applyEditorFont(); });
     connect(fontSize, QOverload<int>::of(&QSpinBox::valueChanged), this, [applyEditorFont](int) { applyEditorFont(); });
+    auto* themeBox = new QComboBox(appearancePanel);
+    themeBox->addItem("Cyber Cyan", "cyan");
+    themeBox->addItem("Neon Magenta", "magenta");
+    themeBox->addItem("Matrix Green", "green");
+    themeBox->addItem("Sunset Amber", "amber");
+    themeBox->addItem("Royal Violet", "violet");
+    themeBox->setCurrentIndex(qMax(0, themeBox->findData(userSettings.value("appearance/theme", "cyan").toString())));
+    Theme::I().set(themeBox->currentData().toString());
+    settingsForm->addRow("Color theme", themeBox);
     settingsForm->addRow("Editor font", fontFamily);
     settingsForm->addRow("Font size", fontSize);
     applyEditorFont();
@@ -336,6 +348,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             "QPushButton#accentButton:focus { border:2px solid #ffffff; }").arg(accent.name()));
     };
     updateAccentButton();
+    connect(themeBox, QOverload<int>::of(&QComboBox::activated), this, [themeBox, updateAccentButton] {
+        const QString name = themeBox->currentData().toString();
+        Theme::I().set(name);
+        updateAccentButton();
+        QSettings stored;
+        stored.setValue("appearance/theme", name);
+        stored.remove("appearance/accent");  // the theme brings its own accent
+    });
     connect(colorButton, &QPushButton::clicked, this, [this, updateAccentButton] {
         const QColor color = QColorDialog::getColor(Theme::I().primary, this, "Choose application accent");
         if (!color.isValid()) return;
@@ -438,7 +458,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     // Reset helpers. Updating the controls applies the defaults live; the stored keys
     // are then removed so a fresh install and a reset install behave identically.
-    auto resetAppearance = [fontFamily, fontSize, updateAccentButton, defaultFont] {
+    auto resetAppearance = [fontFamily, fontSize, themeBox, updateAccentButton, defaultFont] {
+        themeBox->setCurrentIndex(0);
         fontFamily->setCurrentFont(defaultFont);
         fontSize->setValue(10);
         Theme::I().set(QStringLiteral("cyan"));
@@ -528,7 +549,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     connect(qApp, &QApplication::focusChanged, this, [this] { updateAnimationLoad(); });
     setStyleSheet("QMainWindow { background:#050817; }");
+    Polish::install(this);
     showTool(0);
+}
+
+void MainWindow::placeBrowser()
+{
+    if (!m_browserPanel || !m_pages || !m_browserSlot) return;
+    const bool current = m_pages->currentWidget() == m_browserSlot;
+    const QRect area = m_pages->geometry();
+    if (area.width() < 200) return;  // not laid out yet
+    m_browserPanel->setGeometry(current ? area : area.translated(-20000, 0));
+    m_browserPanel->setEnabled(current);  // keeps keyboard focus out while off screen
+    if (current) m_browserPanel->raise();
 }
 
 void MainWindow::showTool(int index)
@@ -537,6 +570,7 @@ void MainWindow::showTool(int index)
     m_pages->setCurrentIndex(index);
     for (int i = 0; i < m_toolButtons.size(); ++i) m_toolButtons[i]->setChecked(i == index);
     m_activePage = m_pages->currentWidget();
+    placeBrowser();
     if (index == 1 && m_terminal) m_terminal->focusInput();
 }
 
@@ -578,38 +612,6 @@ void MainWindow::cycleTerminalTabs(int direction)
     const int count = m_terminalTabs->count();
     const int next = (m_terminalTabs->currentIndex() + direction + count) % count;
     m_terminalTabs->setCurrentIndex(next);
-}
-
-void MainWindow::animateTerminalSwitch()
-{
-    if (m_terminalBlurAnimation) {
-        m_terminalBlurAnimation->stop();
-        if (m_blurTerminal && m_blurTerminal->graphicsEffect())
-            m_blurTerminal->setGraphicsEffect(nullptr);
-        m_terminalBlurAnimation->deleteLater();
-        m_terminalBlurAnimation = nullptr;
-        m_blurTerminal = nullptr;
-    }
-    if (!m_terminal) return;
-
-    auto *blur = new QGraphicsBlurEffect;
-    blur->setBlurRadius(0);
-    m_terminal->setGraphicsEffect(blur);
-    m_blurTerminal = m_terminal;
-    auto *animation = new QPropertyAnimation(blur, "blurRadius", this);
-    animation->setDuration(190);
-    animation->setStartValue(0.0);
-    animation->setKeyValueAt(0.42, 9.0);
-    animation->setEndValue(0.0);
-    m_terminalBlurAnimation = animation;
-    connect(animation, &QPropertyAnimation::finished, this, [this, animation, blur] {
-        if (m_blurTerminal && m_blurTerminal->graphicsEffect() == blur)
-            m_blurTerminal->setGraphicsEffect(nullptr);
-        m_blurTerminal = nullptr;
-        if (m_terminalBlurAnimation == animation) m_terminalBlurAnimation = nullptr;
-        animation->deleteLater();
-    });
-    animation->start();
 }
 
 void MainWindow::toggleMaximize()
@@ -658,8 +660,9 @@ void MainWindow::updateAnimationLoad()
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
-    Q_UNUSED(watched);
-    Q_UNUSED(event);
+    // Follow the page area as the window or the navigation bar changes size.
+    if (watched == m_browserSlot && (event->type() == QEvent::Resize || event->type() == QEvent::Move || event->type() == QEvent::Show))
+        QTimer::singleShot(0, this, [this] { placeBrowser(); });
     return QMainWindow::eventFilter(watched, event);
 }
 

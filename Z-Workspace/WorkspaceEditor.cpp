@@ -108,7 +108,7 @@ WorkspaceEditor::WorkspaceEditor(QWidget* parent) : QWidget(parent) {
     m_newFileName = new QLineEdit(this);
     m_newFileName->setPlaceholderText("New file or folder name, created in the selected folder (for example main.cpp or src)");
     m_newFileName->setClearButtonEnabled(true);
-    m_newFileName->setStyleSheet("QLineEdit { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,130); padding:7px 9px; }"
+    m_newFileName->setStyleSheet("QLineEdit { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,130); padding:7px 9px; border-radius:6px; }"
                                  "QLineEdit:focus { border:1px solid #00f0ff; }");
     auto* createFileButton = new NeonButton("CREATE FILE", this);
     auto* createFolderButton = new NeonButton("CREATE FOLDER", this);
@@ -790,10 +790,10 @@ void WorkspaceEditor::findText(bool forward, bool fromSelectionStart) {
     }
     if (hit.isNull()) {
         m_findStatus->setText("No results");
-        m_findInput->setStyleSheet("QLineEdit { background:#050b18; color:#ff8fb0; border:1px solid #ff2a6d; padding:7px 9px; }");
+        m_findInput->setStyleSheet("QLineEdit { background:#050b18; color:#ff8fb0; border:1px solid #ff2a6d; padding:7px 9px; border-radius:6px; }");
         return;
     }
-    m_findInput->setStyleSheet("QLineEdit { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,130); padding:7px 9px; }"
+    m_findInput->setStyleSheet("QLineEdit { background:#050b18; color:#d8fbff; border:1px solid rgba(0,240,255,130); padding:7px 9px; border-radius:6px; }"
                                "QLineEdit:focus { border:1px solid #00f0ff; }");
     editor->setTextCursor(hit);
     editor->centerCursor();

@@ -122,10 +122,23 @@ private:
         }
     }
 
+public:
+    void refreshTheme() {
+        buildRules();
+        rehighlight();
+    }
+
+private:
     void buildRules() {
         m_rules.clear();
-        const QColor pink("#ff6bac"), cyan("#61dafb"), purple("#b388ff"), mint("#a8ff60"), yellow("#f9f871"),
-                     orange("#ffb86b"), muted("#6b8797");
+        // Syntax colours are derived from the theme so the editor changes with the application.
+        const Theme& th = Theme::I();
+        auto soft = [](const QColor& c) { return QColor::fromHsv(qMax(0, c.hsvHue()), qMin(c.hsvSaturation(), 165), 255); };
+        const QColor pink = soft(th.secondary), cyan = soft(th.primary), yellow = soft(th.accent);
+        const QColor purple = QColor::fromHsv((qMax(0, th.primary.hsvHue()) + 80) % 360, 125, 255);
+        const QColor mint = QColor::fromHsv((qMax(0, th.accent.hsvHue()) + 45) % 360, 145, 245);
+        const QColor orange("#ffb86b");
+        const QColor muted = tint(QColor("#6b8797"));
         m_commentFormat = makeFormat(muted, false, true);
 
         if (m_json) {
@@ -211,7 +224,7 @@ public:
         const QString detail = index.data(DetailRole).toString();
         p->save();
         const bool selected = opt.state & QStyle::State_Selected;
-        p->fillRect(opt.rect, selected ? QColor(0, 240, 255, 70) : QColor(4, 10, 24));
+        p->fillRect(opt.rect, selected ? withAlpha(Theme::I().primary, 70) : tint(QColor(4, 10, 24)));
         QColor badgeColor("#6b8797");
         QString badge = "ab";
         if (kind == "method" || kind == "function") { badgeColor = QColor("#ff2bd6"); badge = "ƒ"; }
@@ -229,7 +242,7 @@ public:
         p->setFont(f);
         p->setPen(badgeColor);
         p->drawText(QRect(r.left(), r.top(), 22, r.height()), Qt::AlignCenter, badge);
-        p->setPen(selected ? QColor(Qt::white) : QColor("#d8fbff"));
+        p->setPen(selected ? QColor(Qt::white) : tint(QColor("#d8fbff")));
         const QFontMetrics fm(f);
         const int nameWidth = fm.horizontalAdvance(name);
         p->drawText(QRect(r.left() + 26, r.top(), r.width() - 26, r.height()), Qt::AlignVCenter | Qt::AlignLeft, name);
@@ -261,7 +274,11 @@ CodeEditor::CodeEditor(QWidget* parent) : QPlainTextEdit(parent) {
     connect(this, &QPlainTextEdit::blockCountChanged, this, [this] { updateGutterWidth(); });
     connect(this, &QPlainTextEdit::updateRequest, this, &CodeEditor::updateGutter);
     connect(this, &QPlainTextEdit::cursorPositionChanged, this, &CodeEditor::refreshExtraSelections);
-    connect(&Theme::I(), &Theme::changed, this, [this] { m_gutter->update(); refreshExtraSelections(); });
+    connect(&Theme::I(), &Theme::changed, this, [this] {
+        m_highlighter->refreshTheme();
+        m_gutter->update();
+        refreshExtraSelections();
+    });
     updateGutterWidth();
     refreshExtraSelections();
 
@@ -463,7 +480,7 @@ void CodeEditor::layoutGutter() {
 void CodeEditor::paintGutter(QPaintEvent* event) {
     const Theme& th = Theme::I();
     QPainter p(m_gutter);
-    p.fillRect(event->rect(), QColor(3, 8, 22, 245));
+    p.fillRect(event->rect(), tint(QColor(3, 8, 22, 245)));
     p.setPen(withAlpha(th.primary, 90));
     p.drawLine(m_gutter->width() - 1, event->rect().top(), m_gutter->width() - 1, event->rect().bottom());
 

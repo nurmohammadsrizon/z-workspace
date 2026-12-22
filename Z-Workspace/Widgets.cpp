@@ -63,6 +63,15 @@ QSize NeonButton::sizeHint() const {
 }
 
 bool NeonButton::event(QEvent* e) {
+    if (e->type() == QEvent::MouseButtonPress) {
+        m_pressPoint = static_cast<QMouseEvent*>(e)->position();
+        auto* ripple = new QPropertyAnimation(this, "ripple", this);
+        ripple->setDuration(420);
+        ripple->setStartValue(0.0);
+        ripple->setEndValue(1.0);
+        ripple->setEasingCurve(QEasingCurve::OutCubic);
+        ripple->start(QAbstractAnimation::DeleteWhenStopped);
+    }
     if (e->type() == QEvent::Enter) {
         m_anim->stop();
         m_anim->setLoopCount(1);
@@ -88,7 +97,26 @@ void NeonButton::paintEvent(QPaintEvent*) {
     path.addPolygon(chamferPoly(QRectF(rect()).adjusted(1, 1, -1, -1), 7, 0, 7, 0));
     path.closeSubpath();
 
-    p.fillPath(path, withAlpha(base, isDown() ? 170 : int(22 + 110 * glow)));
+    QLinearGradient fill(0, 0, width(), height());
+    fill.setColorAt(0, withAlpha(base, isDown() ? 170 : int(34 + 115 * glow)));
+    fill.setColorAt(1, withAlpha(m_danger ? base : th.secondary, isDown() ? 150 : int(18 + 85 * glow)));
+    p.fillPath(path, fill);
+    p.save();
+    p.setClipPath(path);
+    if (glow > 0.01 && glow < 0.99) {  // a band of light crosses the button as it lights up
+        const qreal x = -30 + (width() + 60) * glow;
+        QLinearGradient sheen(x - 24, 0, x + 24, 0);
+        sheen.setColorAt(0, QColor(255, 255, 255, 0));
+        sheen.setColorAt(0.5, QColor(255, 255, 255, 55));
+        sheen.setColorAt(1, QColor(255, 255, 255, 0));
+        p.fillRect(rect(), sheen);
+    }
+    if (m_ripple < 1) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 255, 255, int(90 * (1 - m_ripple))));
+        p.drawEllipse(m_pressPoint, width() * m_ripple, width() * m_ripple);
+    }
+    p.restore();
     for (int i = 3; i >= 1; --i) {
         p.setPen(QPen(withAlpha(base, int(glow * 30)), i * 2.0));
         p.drawPath(path);
@@ -127,15 +155,17 @@ void HudPanel::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
-    const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
+    // The panel is inset slightly to leave room for its soft shadow.
+    const QRectF r = QRectF(rect()).adjusted(1, 1, -4, -4);
 
     QPainterPath path;
     path.addPolygon(chamferPoly(r, 16, 0, 16, 0));
     path.closeSubpath();
+    for (int i = 4; i >= 1; --i) p.fillPath(path.translated(i * 0.8, i * 0.9), QColor(0, 0, 0, 28));
 
     QLinearGradient bg(0, 0, 0, height());
-    bg.setColorAt(0, QColor(12, 16, 38, 195));
-    bg.setColorAt(1, QColor(6, 6, 20, 205));
+    bg.setColorAt(0, tint(QColor(12, 16, 38, 195)));
+    bg.setColorAt(1, tint(QColor(6, 6, 20, 205)));
     p.fillPath(path, bg);
 
     for (int i = 3; i >= 1; --i) {

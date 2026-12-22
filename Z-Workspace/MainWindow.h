@@ -18,7 +18,6 @@ class BrowserPanel;
 class HudPanel;
 class QStackedWidget;
 class NeonButton;
-class QPropertyAnimation;
 class QTabWidget;
 class WorkspaceEditor;
 
@@ -44,7 +43,7 @@ private:
     TerminalWidget* createTerminalTab(bool activate = true);
     void closeTerminalTab(int index);
     void cycleTerminalTabs(int direction);
-    void animateTerminalSwitch();
+    void placeBrowser();
 
     QWidget *m_root = nullptr;
     TitleBar *m_titleBar = nullptr;
@@ -58,13 +57,13 @@ private:
     QStackedWidget *m_pages = nullptr;
     QWidget *m_activePage = nullptr;
     QTabWidget *m_terminalTabs = nullptr;
-    QPropertyAnimation *m_terminalBlurAnimation = nullptr;
-    TerminalWidget *m_blurTerminal = nullptr;
     QVector<NeonButton *> m_toolButtons;
     int m_terminalSequence = 0;
     bool m_terminalFocused = false;
     bool m_wasMaximized = false;
     WorkspaceEditor *m_workspaceEditor = nullptr;
     BrowserPanel *m_browser = nullptr;
+    QWidget *m_browserPanel = nullptr;
+    QWidget *m_browserSlot = nullptr;
     QRect m_lastWindowGeometry;
 };

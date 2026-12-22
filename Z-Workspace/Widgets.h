@@ -11,10 +11,13 @@ class QSizeGrip;
 class NeonButton : public QPushButton {
     Q_OBJECT
     Q_PROPERTY(qreal glow READ glow WRITE setGlow)
+    Q_PROPERTY(qreal ripple READ ripple WRITE setRipple)
 public:
     explicit NeonButton(const QString& text, QWidget* parent = nullptr, bool danger = false);
     qreal glow() const { return m_glow; }
     void setGlow(qreal g) { m_glow = g; update(); }
+    qreal ripple() const { return m_ripple; }
+    void setRipple(qreal r) { m_ripple = r; update(); }
     QSize sizeHint() const override;
 
 protected:
@@ -26,6 +29,8 @@ private:
     static constexpr int kIconGap = 8;
     void animateSelection(bool selected);
     qreal m_glow = 0;
+    qreal m_ripple = 1;
+    QPointF m_pressPoint;
     bool m_danger;
     QPropertyAnimation* m_anim;
 };

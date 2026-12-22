@@ -332,7 +332,7 @@ void SysMonitor::frame() {
 
 void SysMonitor::paintEvent(QPaintEvent*) {
     QPainter p(this);
-    p.fillRect(rect(), QColor(3, 8, 22));
+    p.fillRect(rect(), tint(QColor(3, 8, 22)));
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
     const int W = width();
@@ -475,7 +475,7 @@ void RadarWidget::tick() {
 
 void RadarWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
-    p.fillRect(rect(), QColor(3, 8, 22));
+    p.fillRect(rect(), tint(QColor(3, 8, 22)));
     p.setRenderHint(QPainter::Antialiasing);
     const Theme& th = Theme::I();
 

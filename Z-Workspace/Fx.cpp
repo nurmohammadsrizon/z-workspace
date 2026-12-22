@@ -19,8 +19,8 @@ void DashboardBackdrop::paintEvent(QPaintEvent*)
     const int h = height();
 
     QLinearGradient background(0, 0, 0, h);
-    background.setColorAt(0.0, QColor(3, 6, 16));
-    background.setColorAt(0.62, QColor(5, 8, 22));
+    background.setColorAt(0.0, tint(QColor(3, 6, 16)));
+    background.setColorAt(0.62, tint(QColor(5, 8, 22)));
     background.setColorAt(1.0, QColor(12, 5, 23));
     painter.fillRect(rect(), background);
 

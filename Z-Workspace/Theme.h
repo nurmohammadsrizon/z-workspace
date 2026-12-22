@@ -1,5 +1,6 @@
 #pragma once
 #include <QColor>
+#include <QRegularExpression>
 #include <QObject>
 #include <QPolygonF>
 #include <QRectF>
@@ -46,6 +47,38 @@ private:
 };
 
 inline QColor withAlpha(QColor c, int a) { c.setAlpha(a); return c; }
+
+// The interface is drawn in a cyan / navy palette. tint() moves those shades to the
+// hue of the chosen theme and leaves other colours (errors, warnings) alone.
+inline QColor tint(const QColor& c) {
+    const int hue = c.hsvHue(), target = Theme::I().primary.hsvHue();
+    if (hue < 165 || hue > 235 || target < 0) return c;
+    const int moved = (hue - 184 + target + 360) % 360;
+    // Blue-violet hues look much darker than cyan, so soften them to keep text readable.
+    const int saturation = moved > 225 && moved < 300 ? c.hsvSaturation() * 6 / 10 : c.hsvSaturation();
+    return QColor::fromHsv(moved, saturation, c.value(), c.alpha());
+}
+
+// Applies tint() to every #rrggbb and rgb()/rgba() colour in a style sheet.
+inline QString tintSheet(const QString& sheet) {
+    static const QRegularExpression color(QStringLiteral(
+        "#[0-9a-fA-F]{6}(?![0-9a-fA-F])|rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*(?:,\\s*(\\d+)\\s*)?\\)"));
+    QString out;
+    qsizetype last = 0;
+    auto it = color.globalMatch(sheet);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        const bool hex = m.captured().startsWith(QLatin1Char('#'));
+        const QColor in = hex ? QColor(m.captured())
+                              : QColor(m.captured(1).toInt(), m.captured(2).toInt(), m.captured(3).toInt(),
+                                       m.captured(4).isEmpty() ? 255 : m.captured(4).toInt());
+        const QColor c = tint(in);
+        out += sheet.mid(last, m.capturedStart() - last);
+        out += hex ? c.name() : QStringLiteral("rgba(%1,%2,%3,%4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
+        last = m.capturedEnd();
+    }
+    return out + sheet.mid(last);
+}
 
 // Rectangle with individually cut corners (tl, tr, br, bl sizes) — the cyberpunk "chamfer".
 inline QPolygonF chamferPoly(const QRectF& r, qreal tl, qreal tr, qreal br, qreal bl) {
